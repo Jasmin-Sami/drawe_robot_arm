@@ -24,10 +24,6 @@ function _colcon_prefix_chain_powershell_source_script {
 
 # source chained prefixes
 _colcon_prefix_chain_powershell_source_script "/opt/ros/jazzy/local_setup.ps1"
-_colcon_prefix_chain_powershell_source_script "/home/jasmin/ros2_ws/install/local_setup.ps1"
-_colcon_prefix_chain_powershell_source_script "/home/jasmin/ros-sys-2/install/local_setup.ps1"
-_colcon_prefix_chain_powershell_source_script "/home/jasmin/mavros-practice-ws/install/local_setup.ps1"
-_colcon_prefix_chain_powershell_source_script "/home/jasmin/Fixed_Wing_ROS2/install/local_setup.ps1"
 
 # source this prefix
 $env:COLCON_CURRENT_PREFIX=(Split-Path $PSCommandPath -Parent)
