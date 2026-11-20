@@ -86,7 +86,7 @@
   </link>
   <joint
     name="rotating_base_joint"
-    type="continuous">
+    type="revolute">
     <origin
       xyz="0 0 0"
       rpy="0 0 0" />
@@ -96,6 +96,11 @@
       link="rotating_base" />
     <axis
       xyz="0 0 1" />
+      <limit 
+      lower="-3.14" 
+      upper="3.14" 
+      effort="1.0" 
+      velocity="5.0" />
   </joint>
   <link
     name="shoulder_link">
@@ -152,8 +157,8 @@
     <limit
       lower="-1.57"
       upper="1.57"
-      effort="0"
-      velocity="0" />
+      effort="1.0"
+      velocity="5.0" />
   </joint>
   <link
     name="forearm_link">
@@ -210,8 +215,8 @@
     <limit
       lower="-1.57"
       upper="1.57"
-      effort="0"
-      velocity="0" />
+      effort="1.0"
+      velocity="5.0" />
   </joint>
   <link
     name="gripper_link">
@@ -268,8 +273,8 @@
     <limit
       lower="-1.57"
       upper="1.57"
-      effort="0"
-      velocity="0" />
+      effort="1.0"
+      velocity="5.0" />
   </joint>
   <link
     name="left_gear">
@@ -326,8 +331,8 @@
     <limit
       lower="-1.57"
       upper="1.57"
-      effort="0"
-      velocity="0" />
+      effort="1.0"
+      velocity="5.0" />
   </joint>
   <link
     name="left_jaw">
@@ -384,11 +389,11 @@
     <limit
       lower="-1.57"
       upper="1.57"
-      effort="0"
-      velocity="0" />
+      effort="1.0"
+      velocity="5.0" />
     <mimic
       joint="left_gear_joint"
-      multiplier="1"
+      multiplier="-1"
       offset="0" />
   </joint>
   <link
@@ -446,11 +451,11 @@
     <limit
       lower="-1.57"
       upper="1.57"
-      effort="0"
-      velocity="0" />
+      effort="1.0"
+      velocity="5.0" />
     <mimic
       joint="left_gear_joint"
-      multiplier="1"
+      multiplier="-1"
       offset="0" />
   </joint>
   <link
@@ -508,8 +513,8 @@
     <limit
       lower="-1.57"
       upper="1.57"
-      effort="0"
-      velocity="0" />
+      effort="1.0"
+      velocity="5.0" />
     <mimic
       joint="left_gear_joint"
       multiplier="1"
@@ -570,8 +575,8 @@
     <limit
       lower="-1.57"
       upper="1.57"
-      effort="0"
-      velocity="0" />
+      effort="1.0"
+      velocity="5.0" />
     <mimic
       joint="left_gear_joint"
       multiplier="1"
@@ -632,11 +637,11 @@
     <limit
       lower="-1.57"
       upper="1.57"
-      effort="0"
-      velocity="0" />
+      effort="1.0"
+      velocity="5.0" />
     <mimic
       joint="left_gear_joint"
-      multiplier="1"
+      multiplier="-1"
       offset="0" />
   </joint>
 </robot>
