@@ -42,12 +42,13 @@ A complete end-to-end repository for a custom **6-Degree-of-Freedom (6-DOF) Robo
 
 ```text
 robot_arm_repo/
-├── description/              # URDF, Xacro, mesh files (STL/DAE), and launch files
+├── arduino                   # Arduino firmware files, pinouts and anything related
+├── arm_description/          # URDF, Xacro, mesh files (STL/DAE), and launch files
+├── cad/                      # Raw SOLIDWORKS assembly files 
 ├── gazebo/                   # Gazebo Harmonic worlds, launch scripts, and ROS-Gz bridge configs
-├── moveit_config/            # MoveIt 2 auto-generated and customized configuration package
-├── ros2/                     # ros2_control configurations and trajectory controllers
-├── cad/                      # Raw SOLIDWORKS assembly files and URDF exporter settings
 ├── matlab_simscape/          # Simscape Multibody models, Simulink controllers, and scripts
+├── moveit_config/            # MoveIt 2 auto-generated and customized configuration package
+├── ros2/                     # ros2_control configurations and trajectory controllersand URDF exporter settings
 └── README.md                 # Project documentation
 
 ```
