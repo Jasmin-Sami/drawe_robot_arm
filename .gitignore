@@ -1,0 +1,79 @@
+# ==========================================
+# SolidWorks
+# ==========================================
+# Temporary & lock files (starts with ~$)
+~$*
+*.swp
+*.bak
+*.tmp
+*.lck
+
+# SW2URDF exporter logs & temporary backups
+sw2urdf*.log
+*.SLDASM.bak
+*.SLDPRT.bak
+
+# ==========================================
+# ROS 2 / Colcon Workspace
+# ==========================================
+# Build, install, and log directories
+/build/
+/install/
+/log/
+build/
+install/
+log/
+
+# Colcon & CMake artifacts
+COLCON_IGNORE
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+*.cmake
+!CMakeLists.txt
+compile_commands.json
+
+# ==========================================
+# Gazebo (Harmonic / Classic) & Simulation
+# ==========================================
+# Gazebo runtime logs, state dumps, and local caches
+.gazebo/
+.gz/
+*.log
+state.sdf
+
+# ==========================================
+# MoveIt 2 & RViz
+# ==========================================
+# Auto-generated MoveIt Setup Assistant backup files
+*.setup_assistant~
+*~
+
+# ==========================================
+# C++ & Python Artifacts
+# ==========================================
+# Compiled C++ files
+*.o
+*.obj
+*.so
+*.a
+*.exe
+
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# ==========================================
+# IDEs & OS Files
+# ==========================================
+.vscode/
+.idea/
+*.code-workspace
+Thumbs.db
+Desktop.ini
+.DS_Store
