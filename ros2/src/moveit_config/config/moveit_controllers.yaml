@@ -9,6 +9,7 @@ moveit_simple_controller_manager:
 
   arm_controller:
     type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
     joints:
       - rotating_base_joint
       - shoulder_joint
@@ -16,5 +17,6 @@ moveit_simple_controller_manager:
       - gripper_joint
   gripper_controller:
     type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory    
     joints:
       - left_gear_joint
