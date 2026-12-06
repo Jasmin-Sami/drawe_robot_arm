@@ -1,4 +1,4 @@
-# 6-DOF Robot Arm Project 🤖🦾
+# DRAW-E: 5-DOF Robot Arm 🤖🦾
 
 [![ROS 2 - Jazzy](https://img.shields.io/badge/ROS_2-Jazzy-blueviolet.svg)](https://docs.ros.org/en/jazzy/)
 [![Gazebo - Harmonic](https://img.shields.io/badge/Gazebo-Harmonic-orange.svg)](https://gazebosim.org/home)
@@ -7,14 +7,13 @@
 [![CAD - SOLIDWORKS](https://img.shields.io/badge/CAD-SOLIDWORKS-crimson.svg)](https://www.solidworks.com/)
 
 
-A complete end-to-end repository for a custom **6-Degree-of-Freedom (6-DOF) Robotic Arm**. This project covers mechanical design in SOLIDWORKS, dynamic modeling in MATLAB/Simscape, simulation in Gazebo Harmonic, and kinematics/motion planning using ROS 2 Jazzy and MoveIt 2.
+A complete end-to-end repository for a **5-Degree-of-Freedom Robotic Arm**. This project covers mechanical design in SOLIDWORKS, dynamic modeling in MATLAB/Simscape, simulation in Gazebo Harmonic, and kinematics/motion planning using ROS 2 Jazzy and MoveIt 2.
 
 ---
 
 ## 📸 Overview
 
-[ Whoever is free and sees this, insert an animated GIF or image of the arm in SOLIDWORKS ]
-
+![Photo of DRAW-E in RVIZ](images/drawe_in_rviz.png)
 
 ### Key Features
 - **CAD & Mechanical Design:** Full assembly designed in SOLIDWORKS.
@@ -43,13 +42,13 @@ A complete end-to-end repository for a custom **6-Degree-of-Freedom (6-DOF) Robo
 ```text
 robot_arm_repo/
 ├── arduino                   # Arduino firmware files, pinouts and anything related
-├── arm_description/          # URDF, Xacro, mesh files (STL/DAE), and launch files
 ├── cad/                      # Raw SOLIDWORKS assembly files 
-├── gazebo/                   # Gazebo Harmonic worlds, launch scripts, and ROS-Gz bridge configs
 ├── matlab_simscape/          # Simscape Multibody models, Simulink controllers, and scripts
-├── moveit_config/            # MoveIt 2 auto-generated and customized configuration package
-├── ros2/                     # ros2_control configurations and trajectory controllersand URDF exporter settings
-└── README.md                 # Project documentation
+└── ros2/                     # ros2_control configurations and trajectory controllersand URDF exporter settings
+    └── src/
+        ├── gazebo/                   # Gazebo Harmonic worlds, launch scripts, and ROS-Gz bridge configs
+        ├── moveit_config/            # MoveIt 2 auto-generated and customized configuration package
+        └── arm_description/          # URDF, Xacro, mesh files (STL/DAE), and launch files
 
 ```
 
@@ -69,11 +68,16 @@ sudo apt update
 sudo apt install -y \
   ros-jazzy-desktop \
   ros-jazzy-ros-gz \
+  ros-jazzy-ros-gz-sim \
+  ros-jazzy-ros-gz-bridge \
   ros-jazzy-moveit \
+  ros-jazzy-moveit-setup-assistant
   ros-jazzy-ros2-control \
   ros-jazzy-ros2-controllers \
   ros-jazzy-xacro \
-  ros-jazzy-joint-state-publisher-gui
+  ros-jazzy-joint-state-publisher-gui \
+  ros-jazzy-joint-state-publisher \
+  ros-jazzy-urdf-tutorial \
 ```
 
 
@@ -96,8 +100,21 @@ rosdep install --from-paths src --ignore-src -r -y
 
 3. **Build and Source:**
 ```bash
+cd ~/robot_arm_repo/ros2
 colcon build --symlink-install
 source install/setup.bash
+```
+
+---
+
+## 💥 Running the System
+### Test in RVIZ
+```bash
+ros2 launch robot_arm_description display.launch.py
+```
+### Spawn DRAW-E in Gazebo Harmonic
+```bash
+ros2 launch robot_arm_description gazebo.launch.py
 ```
 ---
 
