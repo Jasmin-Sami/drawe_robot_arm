@@ -335,8 +335,8 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower="-1.57"
-      upper="1.57"
+      lower="-0.212"
+      upper="0.518"
       effort="1.0"
       velocity="5.0" />
   </joint>
