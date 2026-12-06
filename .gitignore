@@ -23,6 +23,9 @@ sw2urdf*.log
 build/
 install/
 log/
+ros2/build/
+ros2/install/
+ros2/log/
 
 # Colcon & CMake artifacts
 COLCON_IGNORE
