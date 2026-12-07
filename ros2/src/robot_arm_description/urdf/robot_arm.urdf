@@ -650,4 +650,11 @@
       multiplier="-1"
       offset="0" />
   </joint>
+  <link name="tcp_link"/>
+
+  <joint name="tcp_fixed_joint" type="fixed">
+      <parent link="gripper_link"/>
+      <child link="tcp_link"/>
+      <origin xyz="X Y Z" rpy="0 0 0"/>
+  </joint>
 </robot>
