@@ -655,6 +655,9 @@
   <joint name="tcp_fixed_joint" type="fixed">
       <parent link="gripper_link"/>
       <child link="tcp_link"/>
-      <origin xyz="X Y Z" rpy="0 0 0"/>
+      <origin xyz="0.15 0 -0.045" rpy="0 0 0"/>
   </joint>
+  <gazebo>
+    <self_collide>false</self_collide>
+  </gazebo>
 </robot>
