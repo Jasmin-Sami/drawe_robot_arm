@@ -78,6 +78,7 @@ sudo apt install -y \
   ros-jazzy-joint-state-publisher-gui \
   ros-jazzy-joint-state-publisher \
   ros-jazzy-urdf-tutorial \
+  ros-jazzy-rqt-joint-trajectory-controller
 ```
 
 
