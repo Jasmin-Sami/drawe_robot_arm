@@ -1,9 +1,12 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable
+from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable, RegisterEventHandler
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+from launch.substitutions import Command
 
 
 def generate_launch_description():
@@ -17,8 +20,7 @@ def generate_launch_description():
         value=os.path.dirname(pkg_share)
     )
 
-    with open(urdf_file, 'r') as infp:
-        robot_desc = infp.read()
+    robot_desc = ParameterValue(Command(['xacro ', urdf_file]), value_type=str)
 
     # Start Gazebo Harmonic with an empty world (-r runs simulation immediately)
     gz_sim = IncludeLaunchDescription(
@@ -47,6 +49,29 @@ def generate_launch_description():
         ],
         output='screen'
     )
+    
+    # Spawn joint_state_broadcaster after robot is created in Gazebo
+    load_joint_state_broadcaster = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=['joint_state_broadcaster', '--controller-manager', '/controller_manager'],
+        output='screen'
+    )
+
+    # Spawn arm_controller after joint_state_broadcaster is active
+    load_arm_controller = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=['arm_controller', '--controller-manager', '/controller_manager'],
+        output='screen'
+    )
+    
+    load_gripper_controller = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=['gripper_controller', '--controller-manager', '/controller_manager'],
+        output='screen'
+    )
 
     # Bridge simulation clock to ROS 2
     bridge = Node(
@@ -61,5 +86,23 @@ def generate_launch_description():
         gz_sim,
         robot_state_publisher,
         spawn_entity,
+        RegisterEventHandler(
+            event_handler=OnProcessExit(
+                target_action=spawn_entity,
+                on_exit=[load_joint_state_broadcaster],
+            )
+        ),
+        RegisterEventHandler(
+            event_handler=OnProcessExit(
+                target_action=load_joint_state_broadcaster,
+                on_exit=[load_arm_controller],
+            )
+        ),
+        RegisterEventHandler(
+            event_handler=OnProcessExit(
+                target_action=load_arm_controller,
+                on_exit=[load_gripper_controller],
+            )
+        ),
         bridge
     ])
