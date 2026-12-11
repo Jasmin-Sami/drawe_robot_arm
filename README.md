@@ -117,6 +117,10 @@ ros2 launch robot_arm_description display.launch.py
 ```bash
 ros2 launch robot_arm_description gazebo.launch.py
 ```
+### Control DRAW-E in Gazebo Harmonic Using Slider UI
+```bash
+ros2 run rqt_joint_trajectory_controller rqt_joint_trajectory_controller
+```
 ---
 
 ## ⚙️ CAD to ROS 2 Workflow
