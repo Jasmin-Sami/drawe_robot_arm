@@ -105,7 +105,7 @@
       <limit 
       lower="-3.14" 
       upper="3.14" 
-      effort="1.0" 
+      effort="50.0" 
       velocity="5.0" />
   </joint>
   <link
@@ -161,9 +161,9 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower="-1.57"
-      upper="1.57"
-      effort="1.0"
+      lower="-1.5708"
+      upper="1.5708"
+      effort="50.0"
       velocity="5.0" />
   </joint>
   <link
@@ -219,9 +219,9 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower="-1.57"
-      upper="1.57"
-      effort="1.0"
+      lower="-1.5708"
+      upper="1.5708"
+      effort="50.0"
       velocity="5.0" />
   </joint>
   <link
@@ -277,9 +277,9 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower="-1.57"
-      upper="1.57"
-      effort="1.0"
+      lower="-1.5708"
+      upper="1.5708"
+      effort="50.0"
       velocity="5.0" />
   </joint>
   <link
@@ -337,7 +337,7 @@
     <limit
       lower="-0.212"
       upper="0.518"
-      effort="1.0"
+      effort="50.0"
       velocity="5.0" />
   </joint>
   <link
@@ -393,9 +393,9 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower="-1.57"
-      upper="1.57"
-      effort="1.0"
+      lower="-1.5708"
+      upper="1.5708"
+      effort="50.0"
       velocity="5.0" />
     <mimic
       joint="left_gear_joint"
@@ -455,9 +455,9 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower="-1.57"
-      upper="1.57"
-      effort="1.0"
+      lower="-1.5708"
+      upper="1.5708"
+      effort="50.0"
       velocity="5.0" />
     <mimic
       joint="left_gear_joint"
@@ -517,9 +517,9 @@
     <axis
       xyz="0 0 -1" />
     <limit
-      lower="-1.57"
-      upper="1.57"
-      effort="1.0"
+      lower="-1.5708"
+      upper="1.5708"
+      effort="50.0"
       velocity="5.0" />
     <mimic
       joint="left_gear_joint"
@@ -579,9 +579,9 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower="-1.57"
-      upper="1.57"
-      effort="1.0"
+      lower="-1.5708"
+      upper="1.5708"
+      effort="50.0"
       velocity="5.0" />
     <mimic
       joint="left_gear_joint"
@@ -641,9 +641,9 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower="-1.57"
-      upper="1.57"
-      effort="1.0"
+      lower="-1.5708"
+      upper="1.5708"
+      effort="50.0"
       velocity="5.0" />
     <mimic
       joint="left_gear_joint"
