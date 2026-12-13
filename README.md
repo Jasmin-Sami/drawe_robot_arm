@@ -71,14 +71,15 @@ sudo apt install -y \
   ros-jazzy-ros-gz-sim \
   ros-jazzy-ros-gz-bridge \
   ros-jazzy-moveit \
-  ros-jazzy-moveit-setup-assistant
+  ros-jazzy-moveit-setup-assistant \
+  ros-jazzy-moveit-configs-utils \
   ros-jazzy-ros2-control \
   ros-jazzy-ros2-controllers \
   ros-jazzy-xacro \
   ros-jazzy-joint-state-publisher-gui \
   ros-jazzy-joint-state-publisher \
   ros-jazzy-urdf-tutorial \
-  ros-jazzy-rqt-joint-trajectory-controller
+  ros-jazzy-rqt-joint-trajectory-controller 
 ```
 
 
@@ -120,6 +121,10 @@ ros2 launch robot_arm_description gazebo.launch.py
 ### Control DRAW-E in Gazebo Harmonic Using Slider UI
 ```bash
 ros2 run rqt_joint_trajectory_controller rqt_joint_trajectory_controller
+```
+### Run Full Simulation Stack (Gazebo, RVIZ, MotionPlanning)
+```bash
+ros2 launch moveit_config main_sim.launch.py
 ```
 ---
 
