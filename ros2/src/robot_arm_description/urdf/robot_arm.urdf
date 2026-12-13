@@ -680,19 +680,19 @@
     
     <joint name="forearm_joint">
       <command_interface name="position"/>
-      <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+      <state_interface name="position"><param name="initial_value">1.047197</param></state_interface>
       <state_interface name="velocity"/>
     </joint>
     
     <joint name="gripper_joint">
       <command_interface name="position"/>
-      <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+      <state_interface name="position"><param name="initial_value">1.57</param></state_interface>
       <state_interface name="velocity"/>
     </joint>
 
     <joint name="left_gear_joint">
       <command_interface name="position"/>
-      <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+      <state_interface name="position"><param name="initial_value">0.5061</param></state_interface>
       <state_interface name="velocity"/>
     </joint>
 
