@@ -24,7 +24,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            
+            "task_coordinator = arm_drawing.task_coordinator:main",
+            "trajectory_drawer = arm_drawing.trajectory_drawer:main",
         ],
     },
 )

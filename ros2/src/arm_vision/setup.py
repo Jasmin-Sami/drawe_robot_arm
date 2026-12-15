@@ -24,6 +24,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            "hand_controller = arm_vision.hand_controller:main",
+            "letter_ocr = arm_vision.letter_ocr:main",
         ],
     },
 )
