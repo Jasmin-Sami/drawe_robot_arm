@@ -1,20 +1,36 @@
 #!/usr/bin/env python3	
 
-import rclpy                      # Import ROS 2 Python client library
-from rclpy.node import Node       # Import the base Node class
-from std_msgs.msg import String   # Import standard String message type 
-
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import Bool
+from geometry_msgs.msg import TwistStamped
+from sensor_msgs.msg import Image
+from cv_bridge import CvBridge
+import cv2
 import cv2
 
 
 class HandController(Node):  
     def __init__(self):
         super().__init__("hand_controller")  
+        self.bridge = CvBridge()
 
-        self.publisher_ = self.create_publisher(String, '/jog_cmd', 10) 
-        self.publisher_ = self.create_publisher(String, '/origin_locked', 10)
+        # Initialize publishers for jog commands and origin lock status
+        self.jog_publisher = self.create_publisher(TwistStamped, '/jog_cmd', 10)  # Publishes jog commands to servo_controller node
+        self.origin_locked_publisher = self.create_publisher(Bool, '/origin_locked', 10)  # Publishes origin lock status to coordinator node
+        
+        
         self.get_logger().info("Hand Controller Node has been started!")  # Log info message
-        self.timer = self.create_timer(1.0, self.timer_callback)
+        
+        # Initialize subscriber for camera feed
+        self.camera_subscription = self.create_subscription(Image, '/image_raw', self.image_callback, 10) # Subscribe to the '/image_raw' topic
+        
+        
+        
+    def image_callback(self, msg):
+        frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
+        cv2.imshow("Pilot Hand Controller", frame)
+        cv2.waitKey(1)
 
 
 
@@ -23,9 +39,14 @@ class HandController(Node):
 def main(args=None):
     rclpy.init(args=args)         # Initialize ROS 2
     node = HandController()         # Create an instance of your node
-    rclpy.spin(node)              # Keep the node running to process callbacks
-    rclpy.shutdown()              # Shutdown ROS 2 cleanly when done
-
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        cv2.destroyAllWindows()
+        node.destroy_node()
+        rclpy.shutdown()
 
 # Standard Python entry point check
 if __name__ == "__main__":

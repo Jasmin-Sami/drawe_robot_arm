@@ -17,14 +17,14 @@ def generate_launch_description():
         }],
     )
 
-    # hand_controller = Node(
-    #     package="arm_vision",
-    #     executable="hand_controller",
-    #     name="hand_controller",
-    #     output="screen",
-    # )
+    hand_controller = Node(
+        package="arm_vision",
+        executable="hand_controller",
+        name="hand_controller",
+        output="screen",
+    )
 
     return LaunchDescription([
         usb_cam_node,
-        # hand_controller,
+        hand_controller,
     ])
