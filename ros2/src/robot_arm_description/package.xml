@@ -3,7 +3,7 @@
 <package format="3">
   <name>robot_arm_description</name>
   <version>1.0.0</version>
-  <description>URDF description package for the 6-DOF robot arm</description>
+  <description>URDF description package for the 4-DOF robot arm</description>
   <maintainer email="jasminsami811@gmail.com">Jasmin</maintainer>
   <license>BSD-3-Clause</license>
 

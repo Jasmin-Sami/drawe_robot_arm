@@ -1,4 +1,4 @@
-# DRAW-E: 5-DOF Robot Arm 🤖🦾
+# DRAW-E: 4-DOF Robot Arm 🤖🦾
 
 [![ROS 2 - Jazzy](https://img.shields.io/badge/ROS_2-Jazzy-blueviolet.svg)](https://docs.ros.org/en/jazzy/)
 [![Gazebo - Harmonic](https://img.shields.io/badge/Gazebo-Harmonic-orange.svg)](https://gazebosim.org/home)
@@ -41,14 +41,15 @@ A complete end-to-end repository for a **5-Degree-of-Freedom Robotic Arm**. This
 
 ```text
 robot_arm_repo/
-├── arduino                   # Arduino firmware files, pinouts and anything related
-├── cad/                      # Raw SOLIDWORKS assembly files 
-├── matlab_simscape/          # Simscape Multibody models, Simulink controllers, and scripts
-└── ros2/                     # ros2_control configurations and trajectory controllersand URDF exporter settings
+├── arduino                           # Arduino firmware files, pinouts and anything related
+├── cad/                              # Raw SOLIDWORKS assembly files 
+├── matlab_simscape/                  # Simscape Multibody models, Simulink controllers, and scripts
+└── ros2/                             # ros2_control configurations and trajectory controllersand URDF exporter settings
     └── src/
-        ├── gazebo/                   # Gazebo Harmonic worlds, launch scripts, and ROS-Gz bridge configs
+        ├── arm_drawing/              # Drawing and coordination of the mission sequence
+        ├── arm_vision/               # Computer vision nodes for both hand gestures and OCR
         ├── moveit_config/            # MoveIt 2 auto-generated and customized configuration package
-        └── arm_description/          # URDF, Xacro, mesh files (STL/DAE), and launch files
+        └── robot_arm_description/    # URDF, Xacro, mesh files (STL/DAE), and launch files
 
 ```
 
