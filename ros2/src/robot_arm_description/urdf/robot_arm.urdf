@@ -3,7 +3,9 @@
      Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
      For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
 <robot
-  name="robot_arm_description">
+  name="robot_arm_description"
+  xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="use_gazebo" default="true" />
   <link name="world" />
   <joint name="world_to_base" type="fixed">
     <parent link="world" />
@@ -657,15 +659,20 @@
       <child link="tcp_link"/>
       <origin xyz="0.15 0 -0.045" rpy="0 0 0"/>
   </joint>
-  <gazebo>
-    <self_collide>false</self_collide>
-  </gazebo>
 
-  <ros2_control name="GazeboSystem" type="system">
-    <hardware>
-      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
-    </hardware>
-    
+    <ros2_control name="RobotArmSystem" type="system">
+
+        <hardware>
+          <xacro:if value="$(arg use_gazebo)">
+            <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+          </xacro:if>
+          <xacro:unless value="$(arg use_gazebo)">
+            <plugin>robot_arm_description/RobotArmSystem</plugin>
+            <param name="port">"/dev/ttyACM0"</param>
+            <param name="baudrate">115200</param>
+          </xacro:unless>
+        </hardware>
+
     <joint name="rotating_base_joint">
       <command_interface name="position"/>
       <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
@@ -733,9 +740,12 @@
 
   </ros2_control>
 
-  <gazebo>
-    <plugin filename="libgz_ros2_control-system.so" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
-      <parameters>$(find moveit_config)/config/ros2_controllers.yaml</parameters>
-    </plugin>
-  </gazebo> 
+  <xacro:if value="$(arg use_gazebo)">
+    <gazebo>
+      <self_collide>false</self_collide>
+      <plugin filename="libgz_ros2_control-system.so" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+        <parameters>$(find moveit_config)/config/ros2_controllers.yaml</parameters>
+      </plugin>
+    </gazebo> 
+  </xacro:if>
 </robot>
