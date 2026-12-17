@@ -1,8 +1,11 @@
 #!/usr/bin/env python3	
 
+# Necessary imports
 import rclpy
-# Required message types
 from rclpy.node import Node
+import math
+
+# Required message types
 from std_msgs.msg import Bool
 from geometry_msgs.msg import TwistStamped
 from sensor_msgs.msg import Image
@@ -26,12 +29,19 @@ class HandController(Node):
         self.base_frame = "base_link"  # Define the base frame for transformations
         self.tcp_frame = "tcp_link"  # Define the TCP frame for transformations
         
-        # Initialize variables
-        self.current_status = "Moving to initial position..."  # Initialize current status message
+        # Initialize status variables
+        self.current_status = "Waiting for pen..."  # Initialize current status message
         self.origin_locked = False  # Initialize origin lock status
         self.tcp_x = 0.0  # Initialize X coordinate
         self.tcp_y = 0.0  # Initialize Y coordinate
         self.tcp_z = 0.0  # Initialize Z coordinate
+        self.gripper_open = True  # Initialize gripper state
+        
+        # Initialize parameters for jog command scaling
+        self.max_lin_vel = 0.08          # m/s (keep slow while testing!)
+        self.smooth_alpha = 0.25         # 0.0 = frozen, 1.0 = raw/no smoothing
+        self.smooth_vel = [0.0, 0.0, 0.0]
+        self.deadzone = 0.15             # ignores tiny tilts/jitters
         
         # Initialize CvBridge for converting ROS Image messages to OpenCV images
         self.bridge = CvBridge()
@@ -67,20 +77,41 @@ class HandController(Node):
         results = self.hands.process(rgb)
         
         # Draw hand landmarks on the frame
+        lm = None  # Initialize landmarks variable
         if results.multi_hand_landmarks:
             for hand_landmarks in results.multi_hand_landmarks:
                 self.mp_draw.draw_landmarks(frame, hand_landmarks, self.mp_hands.HAND_CONNECTIONS)
-        
+            
+            lm = hand_landmarks.landmark
+            
+            rx, ry, rz = self.compute_steering(lm)
+            for i, raw in enumerate((rx, ry, rz)):
+                self.smooth_vel[i] = (
+                    self.smooth_alpha * raw + (1.0 - self.smooth_alpha) * self.smooth_vel[i]
+                )
+                
+        else:
+            # If no hand is detected, reset the smoothed velocities to zero
+            self.smooth_vel = [0.0, 0.0, 0.0]
+            
+
+        cmd = TwistStamped()
+        cmd.header.stamp = self.get_clock().now().to_msg()
+        cmd.header.frame_id = self.base_frame
+        cmd.twist.linear.x = self.smooth_vel[0] * self.max_lin_vel
+        cmd.twist.linear.y = self.smooth_vel[1] * self.max_lin_vel
+        cmd.twist.linear.z = self.smooth_vel[2] * self.max_lin_vel
+        self.jog_publisher.publish(cmd)
         
         self.update_tcp_position()  # Update the TCP position from TF2
-        self.draw_hud(frame)  # Draw HUD on the frame
+        self.draw_hud(frame, lm)  # Draw HUD on the frame
         
         
         # Display the camera feed in a window
         cv2.imshow("Pilot Hand Controller", frame)
         cv2.waitKey(1)
         
-    def draw_hud(self, frame):
+    def draw_hud(self, frame, lm):
         # Draw a simple HUD on the frame
         overlay = frame.copy()
         cv2.rectangle(overlay, (0, 0), (854, 30), (0, 0, 0), -1)  # black rectangle on overlay
@@ -96,7 +127,13 @@ class HandController(Node):
         # Additional telemetry information can be added here
         cv2.putText(frame, f"X: {self.tcp_x: .2f}, Y: {self.tcp_y: .2f}, Z: {self.tcp_z: .2f}", (frame.shape[1] - 400, frame.shape[0] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
         cv2.putText(frame, f"ORIGIN: {'LOCKED' if self.origin_locked else 'UNLOCKED'}", (frame.shape[1] - 170, frame.shape[0] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
-
+        
+        # Steering arrow
+        if lm is not None:
+            h, w = frame.shape[:2]
+            p1 = (int(lm[5].x * w), int(lm[5].y * h))
+            p2 = (int(lm[8].x * w), int(lm[8].y * h))
+            cv2.arrowedLine(frame, p1, p2, (0, 255, 255), 3, tipLength=0.3)
         
     def update_tcp_position(self):
         try:
@@ -114,7 +151,23 @@ class HandController(Node):
             self.get_logger().warn(f"Waiting for TF ({self.base_frame} -> {self.tcp_frame}): {ex}", throttle_duration_sec=2.0)
             return False
 
+    def compute_steering(self, lm):
+        dx = lm[8].x - lm[5].x
+        dz = -(lm[8].y - lm[5].y)   # invert Y so pointing UP is positive
+        dy = -(lm[8].z - lm[5].z)   # invert Z so pointing TOWARD camera is positive
 
+        mag = math.sqrt(dx*dx + dy*dy + dz*dz)
+        if mag < 1e-6:
+            return 0.0, 0.0, 0.0
+
+        # Normalize to unit vector [-1.0, 1.0]
+        ux, uy, uz = dx / mag, dy / mag, dz / mag
+
+        #  Apply deadzone per axis
+        def apply_deadzone(val):
+            return 0.0 if abs(val) < self.deadzone else val
+
+        return apply_deadzone(ux), apply_deadzone(uy), apply_deadzone(uz)
 
 
 # Main function to run the node
