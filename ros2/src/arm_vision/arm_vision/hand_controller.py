@@ -30,12 +30,20 @@ class HandController(Node):
         self.tcp_frame = "tcp_link"  # Define the TCP frame for transformations
         
         # Initialize status variables
-        self.current_status = "Waiting for pen..."  # Initialize current status message
+        self.current_status = "WAITING FOR PEN..."  # Initialize current status message
+        self.gripper_control_enabled = True  # Enable gripper control by default
+        self.position_control_enabled = False  # Disable position control by default until gripper control is established
         self.origin_locked = False  # Initialize origin lock status
         self.tcp_x = 0.0  # Initialize X coordinate
         self.tcp_y = 0.0  # Initialize Y coordinate
         self.tcp_z = 0.0  # Initialize Z coordinate
         self.gripper_open = True  # Initialize gripper state
+        self.pinch_threshold = 0.05       # Normalized distance (tune if needed)
+        self.was_pinching = False         # Tracks edge so it toggles ONCE per pinch
+        self.origin_xyz = None
+        self.lock_hold_sec = 2.0        # How long to hold the gesture
+        self.lock_start_time = None     # None when not currently holding
+        self.lock_progress = 0.0        # 0.0 -> 1.0 for the HUD bar
         
         # Initialize parameters for jog command scaling
         self.max_lin_vel = 0.08          # m/s (keep slow while testing!)
@@ -56,10 +64,10 @@ class HandController(Node):
             min_tracking_confidence=0.6,
         )
 
-        # Initialize publishers for jog commands and origin lock status
+        # Initialize publishers 
         self.jog_publisher = self.create_publisher(TwistStamped, '/jog_cmd', 10)  # Publishes jog commands to servo_controller node
         self.origin_locked_publisher = self.create_publisher(Bool, '/origin_locked', 10)  # Publishes origin lock status to coordinator node
-        
+        self.gripper_publisher = self.create_publisher(Bool, '/gripper_cmd', 10) # Publishes gripper commands to servo_controller node
         
         self.get_logger().info("Hand Controller Node has been started!")  # Log info message
         
@@ -84,16 +92,76 @@ class HandController(Node):
             
             lm = hand_landmarks.landmark
             
-            rx, ry, rz = self.compute_steering(lm)
-            for i, raw in enumerate((rx, ry, rz)):
-                self.smooth_vel[i] = (
-                    self.smooth_alpha * raw + (1.0 - self.smooth_alpha) * self.smooth_vel[i]
-                )
-                
+            if self.is_fist(lm):
+                self.smooth_vel = [0.0, 0.0, 0.0]  # Freeze the arm when a fist is detected
+                self.current_status = "STOPPED"
+                self.lock_start_time = None
+                self.lock_progress = 0.0
+            # Handle locking gripper and origin if the lock gesture is detected
+            elif self.gripper_control_enabled:
+                if self.is_ok_sign(lm):
+                    now = self.get_clock().now().nanoseconds * 1e-9
+                    if self.lock_start_time is None:
+                        self.lock_start_time = now
+
+                    elapsed = now - self.lock_start_time
+                    self.lock_progress = min(elapsed / self.lock_hold_sec, 1.0)
+                    self.current_status = "LOCKING GRIPPER..."
+                    
+                    if self.lock_progress >= 1.0:
+                        self.gripper_control_enabled = False
+                        self.position_control_enabled = True
+                        self.lock_start_time = None
+                        self.lock_progress = 0.0
+                        self.current_status = "GRIPPER LOCKED, POSITION CONTROL ENABLED"
+                else:
+                    self.lock_start_time = None
+                    self.lock_progress = 0.0
+                    self.current_status = "CONTROLLING GRIPPER..."
+                    self.gripper_control(lm)  # Control gripper based on hand landmarks
+                                    
+                    
+            elif self.position_control_enabled:
+                if self.is_open_palm(lm):
+                    # Freeze the arm while holding the lock gesture
+                    self.smooth_vel = [0.0, 0.0, 0.0]
+
+                    now = self.get_clock().now().nanoseconds * 1e-9
+                    if self.lock_start_time is None:
+                        self.lock_start_time = now
+                    
+                    elapsed = now - self.lock_start_time
+                    self.lock_progress = min(elapsed / self.lock_hold_sec, 1.0)
+                    self.current_status = "LOCKING ORIGIN..."
+                    
+                    if self.lock_progress >= 1.0:
+                        self.origin_locked = True
+                        self.lock_start_time = None
+                        self.lock_progress = 0.0
+                        self.current_status = "ORIGIN LOCKED"
+                        # Publish the origin lock status to the coordinator node
+                        lock_msg = Bool()
+                        lock_msg.data = True
+                        self.origin_locked_publisher.publish(lock_msg)
+                    
+                else:
+                    # Reset the lock start time and progress if the lock gesture is not held
+                    self.lock_start_time = None
+                    self.lock_progress = 0.0
+                    self.current_status = "CONTROLLING POSITION..."
+                    # Compute the steering velocities based on hand landmarks
+                    rx, ry, rz = self.compute_steering(lm)
+                    for i, raw in enumerate((rx, ry, rz)):
+                        self.smooth_vel[i] = (
+                            self.smooth_alpha * raw + (1.0 - self.smooth_alpha) * self.smooth_vel[i]
+                    )
+                    
         else:
             # If no hand is detected, reset the smoothed velocities to zero
             self.smooth_vel = [0.0, 0.0, 0.0]
-            
+            self.lock_start_time = None
+            self.lock_progress = 0.0
+                        
 
         cmd = TwistStamped()
         cmd.header.stamp = self.get_clock().now().to_msg()
@@ -129,11 +197,20 @@ class HandController(Node):
         cv2.putText(frame, f"ORIGIN: {'LOCKED' if self.origin_locked else 'UNLOCKED'}", (frame.shape[1] - 170, frame.shape[0] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
         
         # Steering arrow
-        if lm is not None:
+        if lm is not None and self.position_control_enabled:
             h, w = frame.shape[:2]
             p1 = (int(lm[5].x * w), int(lm[5].y * h))
             p2 = (int(lm[8].x * w), int(lm[8].y * h))
             cv2.arrowedLine(frame, p1, p2, (0, 255, 255), 3, tipLength=0.3)
+            
+        if self.lock_progress > 0.0:
+            bar_w = int(frame.shape[1] * self.lock_progress)
+            cv2.rectangle(frame, (0, 30), (bar_w, 38), (255, 180, 0), -1)
+
+        grip_text = f"GRIP: {'OPEN' if self.gripper_open else 'CLOSED'}"
+        grip_color = (0, 255, 0) if self.gripper_open else (0, 100, 255)
+        cv2.putText(frame, grip_text, (130, frame.shape[0] - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, grip_color, 1)
         
     def update_tcp_position(self):
         try:
@@ -169,7 +246,71 @@ class HandController(Node):
 
         return apply_deadzone(ux), apply_deadzone(uy), apply_deadzone(uz)
 
+    def is_pinching(self, lm):
+        # Calculate the distance between the thumb tip (landmark 4) and index finger tip (landmark 8)
+        thumb_tip = lm[4]
+        index_tip = lm[8]
+        distance = math.sqrt(
+            (thumb_tip.x - index_tip.x) ** 2 +
+            (thumb_tip.y - index_tip.y) ** 2 +
+            (thumb_tip.z - index_tip.z) ** 2
+        )
 
+        # Check if the distance is below the pinch threshold
+        is_pinching = distance < self.pinch_threshold
+        
+        return is_pinching
+
+    
+    def gripper_control(self, lm):
+        # Toggle gripper state only on the edge of pinching
+        if self.is_pinching and not self.was_pinching:
+            self.gripper_open = False  # Close the gripper
+            self.was_pinching = True  # Update edge detection state
+        elif not self.is_pinching:
+            self.was_pinching = False  # Reset edge detection when not pinching
+            self.gripper_open = True  # Open the gripper
+            
+        # Publish the new gripper state
+        gripper_msg = Bool()
+        gripper_msg.data = self.gripper_open
+        self.gripper_publisher.publish(gripper_msg)
+
+    def is_open_palm(self, lm):
+        # All 4 fingers extended: tip (y) is ABOVE its middle joint (PIP)
+        # (In image coordinates, smaller y = higher up)
+        fingers_up = (
+            lm[8].y  < lm[6].y and   # Index
+            lm[12].y < lm[10].y and  # Middle
+            lm[16].y < lm[14].y and  # Ring
+            lm[20].y < lm[18].y      # Pinky
+        )
+        # Thumb extended away from the palm (x-distance to wrist > knuckle)
+        thumb_out = abs(lm[4].x - lm[17].x) > abs(lm[3].x - lm[17].x)
+        return fingers_up and thumb_out
+    
+    def is_fist(self, lm):
+        # All 4 fingers curled: tip (y) is BELOW its middle joint (PIP)
+        # (In image coordinates, larger y = lower down)
+        return (
+            lm[8].y  > lm[6].y and   # Index
+            lm[12].y > lm[10].y and  # Middle
+            lm[16].y > lm[14].y and  # Ring
+            lm[20].y > lm[18].y      # Pinky
+        )
+        
+    def is_ok_sign(self, lm):
+        # Thumb + index pinched
+        pinched = self.is_pinching(lm)
+
+        # Middle, ring, and pinky extended (tip above PIP joint)
+        other_three_up = (
+            lm[12].y < lm[10].y and  # Middle
+            lm[16].y < lm[14].y and  # Ring
+            lm[20].y < lm[18].y      # Pinky
+        )
+        return pinched and other_three_up
+    
 # Main function to run the node
 def main(args=None):
     rclpy.init(args=args)         # Initialize ROS 2
