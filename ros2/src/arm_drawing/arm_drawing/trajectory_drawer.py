@@ -3,7 +3,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.action import ActionClient
 
-from moveit_msgs.action import MoveGroup
+from moveit_msgs.action import MoveGroup, ExecuteTrajectory
 from moveit_msgs.msg import Constraints, JointConstraint
 
 import time
@@ -27,6 +27,13 @@ class TrajectoryDrawer(Node):
         self.cartesian_client = self.create_client(
             GetCartesianPath,
             '/compute_cartesian_path'
+        )
+
+        # Execute trajectory action
+        self.execute_client = ActionClient(
+            self,
+            ExecuteTrajectory,
+            '/execute_trajectory'
         )
 
         # TF listener
@@ -154,6 +161,7 @@ class TrajectoryDrawer(Node):
         # Create service request
         request = GetCartesianPath.Request()
 
+        request.start_state.is_diff = True
         request.header.frame_id = 'base_link'
         request.header.stamp = self.get_clock().now().to_msg()
 
@@ -174,7 +182,7 @@ class TrajectoryDrawer(Node):
         request.max_acceleration_scaling_factor = 0.1
 
         self.get_logger().info(
-            'Requesting Cartesian path: 1 cm along X...'
+            'Requesting Cartesian path: 2 mm along X...'
         )
 
         # Call Cartesian Path service
@@ -208,14 +216,72 @@ class TrajectoryDrawer(Node):
                 f'{len(response.solution.joint_trajectory.points)}'
             )
 
-            self.get_logger().info(
-                'Planning only: Robot was NOT commanded to move.'
+            self.execute_cartesian_trajectory(
+                response.solution
             )
 
         else:
 
             self.get_logger().error(
                 'Cartesian path planning was incomplete or failed!'
+            )
+
+    def execute_cartesian_trajectory(self, trajectory):
+
+        self.get_logger().info(
+            'Waiting for ExecuteTrajectory action server...'
+        )
+
+        if not self.execute_client.wait_for_server(timeout_sec=10.0):
+            self.get_logger().error(
+                'ExecuteTrajectory action server not available!'
+            )
+            return
+
+        # Create execution goal
+        goal = ExecuteTrajectory.Goal()
+
+        goal.trajectory = trajectory
+
+        self.get_logger().info(
+            'Sending Cartesian trajectory for execution...'
+        )
+
+        # Send trajectory
+        future = self.execute_client.send_goal_async(goal)
+
+        rclpy.spin_until_future_complete(self, future)
+
+        goal_handle = future.result()
+
+        if goal_handle is None or not goal_handle.accepted:
+            self.get_logger().error(
+                'Cartesian trajectory execution rejected!'
+            )
+            return
+
+        self.get_logger().info(
+            'Trajectory accepted. Waiting for execution...'
+        )
+
+        # Wait for execution result
+        result_future = goal_handle.get_result_async()
+
+        rclpy.spin_until_future_complete(self, result_future)
+
+        result = result_future.result().result
+
+        if result.error_code.val == 1:
+
+            self.get_logger().info(
+                'Cartesian trajectory executed successfully!'
+            )
+
+        else:
+
+            self.get_logger().error(
+                f'Cartesian execution failed. '
+                f'MoveIt error code: {result.error_code.val}'
             )
 
 
