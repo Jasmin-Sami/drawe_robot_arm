@@ -10,9 +10,9 @@ def generate_launch_description():
         output="screen",
         parameters=[{
             "video_device": "/dev/video0",
-            "pixel_format": "yuyv",
-            "image_width": 640,
-            "image_height": 480,
+            "pixel_format": "mjpeg2rgb",
+            "image_width": 1280,
+            "image_height": 720,
             "framerate": 30.0,
         }],
     )
@@ -22,6 +22,7 @@ def generate_launch_description():
         executable="hand_controller",
         name="hand_controller",
         output="screen",
+        parameters=[{"use_sim_time": True}],
     )
 
     return LaunchDescription([
