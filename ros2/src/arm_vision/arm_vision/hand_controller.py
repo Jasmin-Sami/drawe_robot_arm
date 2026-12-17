@@ -11,8 +11,6 @@ class HandController(Node):
     def __init__(self):
         super().__init__("hand_controller")  
 
-        ##### You can add publishers, subscribers, timers... here ######
-        # Publisher: <Data type, Topic Name, Queue Size>
         self.publisher_ = self.create_publisher(String, '/jog_cmd', 10) 
         self.publisher_ = self.create_publisher(String, '/origin_locked', 10)
         self.get_logger().info("Hand Controller Node has been started!")  # Log info message
