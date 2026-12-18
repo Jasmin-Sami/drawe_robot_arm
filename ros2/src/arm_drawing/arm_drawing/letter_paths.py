@@ -1,6 +1,5 @@
 import math
 
-
 def get_letter_strokes(letter, width=35.0, height=50.0):
     """
     Generate drawing strokes for a letter.
@@ -82,34 +81,52 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
         ]
 
     elif letter == 'J':
-        points = [
-            (width, height),
-            (width, height * 0.25)
+        # Stroke 1: Top horizontal line
+        top_stroke = [
+            (0.0, height),
+            (width, height)
         ]
 
-        curve_center_x = width * 0.5
-        curve_center_y = height * 0.25
+        # Stroke 2: Vertical line and bottom curve
+        points = []
 
-        radius_x = width * 0.5
-        radius_y = height * 0.25
+        stem_x = width * 0.68
+        curve_start_y = height * 0.30
 
-        number_of_points = 20
+        points.append((stem_x, height))
+        points.append((stem_x, curve_start_y))
 
-        for i in range(number_of_points + 1):
-            angle = -math.pi * i / number_of_points
+        # Bezier curve
+        start = (stem_x, curve_start_y)
+        control1 = (stem_x, 0.0)
+        control2 = (width * 0.20, 0.0)
+        end = (width * 0.20, curve_start_y)
 
-            x = curve_center_x + radius_x * math.cos(angle)
-            y = curve_center_y + radius_y * math.sin(angle)
+        number_of_points = 30
+
+        for i in range(1, number_of_points + 1):
+            t = i / number_of_points
+
+            x = (
+                (1 - t)**3 * start[0]
+                + 3 * (1 - t)**2 * t * control1[0]
+                + 3 * (1 - t) * t**2 * control2[0]
+                + t**3 * end[0]
+            )
+
+            y = (
+                (1 - t)**3 * start[1]
+                + 3 * (1 - t)**2 * t * control1[1]
+                + 3 * (1 - t) * t**2 * control2[1]
+                + t**3 * end[1]
+            )
 
             points.append((x, y))
 
-        return [points]
+        # Short horizontal line to the left
+        points.append((0.0, curve_start_y))
 
-    else:
-        raise ValueError(
-            f"Unsupported letter: {letter}. "
-            "Supported letters are M, O, K, A, J."
-        )
+        return [top_stroke, points]
 
 def build_execution_sequence(strokes):
     """
