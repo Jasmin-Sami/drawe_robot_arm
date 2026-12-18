@@ -80,6 +80,26 @@ class JogBridge(Node):
         self.latest_cmd = msg
 
     def control_loop(self):
+        if self.latest_joint_state is None:
+            return
+
+        wz = self.latest_cmd.twist.angular.z
+        if abs(wz) > 1e-4:
+            name_to_pos = dict(zip(
+                self.latest_joint_state.name,
+                self.latest_joint_state.position
+            ))
+            if all(j in name_to_pos for j in self.arm_joints):
+                traj = JointTrajectory()
+                traj.joint_names = self.arm_joints
+                pt = JointTrajectoryPoint()
+                positions = [name_to_pos[j] for j in self.arm_joints]
+                positions[0] += wz * self.dt  # index 0 = 'rotating_base_joint'
+                pt.positions = positions
+                pt.time_from_start = Duration(seconds=self.dt * 1.5).to_msg()
+                traj.points.append(pt)
+                self.arm_pub.publish(traj)
+            return
         vx = self.latest_cmd.twist.linear.x
         vy = self.latest_cmd.twist.linear.y
         vz = self.latest_cmd.twist.linear.z

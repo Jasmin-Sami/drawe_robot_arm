@@ -48,7 +48,7 @@ class HandController(Node):
         # Initialize parameters for jog command scaling
         self.max_lin_vel = 0.08          # m/s (keep slow while testing!)
         self.smooth_alpha = 0.25         # 0.0 = frozen, 1.0 = raw/no smoothing
-        self.smooth_vel = [0.0, 0.0, 0.0]
+        self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
         self.deadzone = 0.15             # ignores tiny tilts/jitters
         
         # Initialize CvBridge for converting ROS Image messages to OpenCV images
@@ -94,7 +94,7 @@ class HandController(Node):
             lm = hand_landmarks.landmark
             
             if self.is_fist(lm):
-                self.smooth_vel = [0.0, 0.0, 0.0]  # Freeze the arm when a fist is detected
+                self.smooth_vel = [0.0, 0.0, 0.0, 0.0]  # Freeze the arm when a fist is detected
                 self.current_status = "STOPPED"
                 self.lock_start_time = None
                 self.lock_progress = 0.0
@@ -125,7 +125,7 @@ class HandController(Node):
             elif self.position_control_enabled:
                 if self.is_open_palm(lm):
                     # Freeze the arm while holding the lock gesture
-                    self.smooth_vel = [0.0, 0.0, 0.0]
+                    self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
 
                     now = self.get_clock().now().nanoseconds * 1e-9
                     if self.lock_start_time is None:
@@ -137,6 +137,7 @@ class HandController(Node):
                     
                     if self.lock_progress >= 1.0:
                         self.origin_locked = True
+                        self.position_control_enabled = False
                         self.lock_start_time = None
                         self.lock_progress = 0.0
                         self.current_status = "ORIGIN LOCKED"
@@ -151,18 +152,19 @@ class HandController(Node):
                     self.lock_progress = 0.0
                     self.current_status = "CONTROLLING POSITION..."
                     # Compute the steering velocities based on hand landmarks
-                    axis, vx, vy, vz = self.compute_axis_jog(lm)
+                    axis, vx, vy, vz, wz = self.compute_axis_jog(lm)
                     a = self.smooth_alpha
                     self.smooth_vel = [
                     a * vx + (1 - a) * self.smooth_vel[0],
                     a * vy + (1 - a) * self.smooth_vel[1],
                     a * vz + (1 - a) * self.smooth_vel[2],
+                    a * wz + (1 - a) * self.smooth_vel[3],
                     ]
                     
                     
         else:
             # If no hand is detected, reset the smoothed velocities to zero
-            self.smooth_vel = [0.0, 0.0, 0.0]
+            self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
             self.lock_start_time = None
             self.lock_progress = 0.0
             self.current_status = "STOPPED"
@@ -174,9 +176,10 @@ class HandController(Node):
         cmd.twist.linear.x = self.smooth_vel[0] 
         cmd.twist.linear.y = self.smooth_vel[1] 
         cmd.twist.linear.z = self.smooth_vel[2] 
+        cmd.twist.angular.z = self.smooth_vel[3] 
         self.jog_publisher.publish(cmd)
         
-        vel = self.smooth_vel[{'X': 0, 'Y': 1, 'Z': 2}[axis]] if axis in ('X', 'Y', 'Z') else 0.0
+        vel = self.smooth_vel[{'X': 0, 'Y': 1, 'Z': 2, 'BASE': 3}[axis]] if axis in ('X', 'Y', 'Z', 'BASE') else 0.0
         
         self.update_tcp_position()  # Update the TCP position from TF2
         self.draw_hud(frame, axis, vel)  # Draw HUD on the frame
@@ -192,7 +195,7 @@ class HandController(Node):
         # 1. Center deadzone guide lines (only highlight when an axis is active)
         left_x = int(w * (0.5 - deadzone / 2))
         right_x = int(w * (0.5 + deadzone / 2))
-        line_color = (0, 255, 0) if axis in ('X', 'Y', 'Z') else (120, 120, 120)
+        line_color = (0, 255, 0) if axis in ('X', 'Y', 'Z', 'BASE') else (120, 120, 120)
         cv2.line(frame, (left_x, 30), (left_x, h - 30), line_color, 1)
         cv2.line(frame, (right_x, 30), (right_x, h - 30), line_color, 1)
 
@@ -211,8 +214,10 @@ class HandController(Node):
             'X': (0, 165, 255),   # orange
             'Y': (0, 255, 255),   # yellow
             'Z': (0, 255, 0),     # green
+            'BASE': (255, 0, 255) # magenta
         }.get(axis, (0, 0, 255))  # red for STOP / IDLE
-        axis_text = f"AXIS: {axis} | VEL: {vel:+.3f} m/s"
+        unit = "rad/s" if axis == 'BASE' else "m/s"
+        axis_text = f"AXIS: {axis} | VEL: {vel:+.3f} {unit}"
         cv2.putText(frame, axis_text, (w - 280, 20),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, axis_color, 2)
 
@@ -258,7 +263,6 @@ class HandController(Node):
         pips = [6, 10, 14, 18]
         return [lm[tip].y < lm[pip].y for tip, pip in zip(tips, pips)]
     
-
     def compute_axis_jog(self, lm):
         raised = self.get_raised_fingers(lm)
         count = sum(raised)
@@ -270,8 +274,10 @@ class HandController(Node):
             axis = 'Y'
         elif count == 3 and raised[0] and raised[1] and raised[2]:
             axis = 'Z'
+        elif count == 4:
+            axis = 'BASE'
         else:
-            return 'STOP', 0.0, 0.0, 0.0
+            return 'STOP', 0.0, 0.0, 0.0, 0.0
         
         offset = (lm[0].x - 0.5) * 2.0  # range [-1.0, 1.0]
         
@@ -281,18 +287,18 @@ class HandController(Node):
             norm = (abs(offset) - self.deadzone) / (1.0 - self.deadzone)
             speed = self.max_lin_vel * norm * (1.0 if offset > 0 else -1.0)
 
-        vx, vy, vz = 0.0, 0.0, 0.0
+        vx, vy, vz, wz = 0.0, 0.0, 0.0, 0.0
         if axis == 'X':
             vx = speed
         elif axis == 'Y':
             vy = speed
         elif axis == 'Z':
             vz = speed * 0.9    # Scale so it is slower to avoid slamming and for more percise control
+        elif axis == 'BASE':
+            wz = speed * 7.5
 
-        return axis, vx, vy, vz
-    
+        return axis, vx, vy, vz, wz
 
-    
     def is_pinching(self, lm):
         # Calculate the distance between the thumb tip (landmark 4) and index finger tip (landmark 8)
         thumb_tip = lm[4]
@@ -308,7 +314,6 @@ class HandController(Node):
         
         return is_pinching
 
-    
     def gripper_control(self, lm):
         # Toggle gripper state only on the edge of pinching
         pinching = self.is_pinching(lm)
