@@ -33,7 +33,6 @@ def generate_launch_description():
         parameters=[{"use_sim_time": True}],
     )
 
-
     return LaunchDescription([
         usb_cam_node,
         hand_controller,

@@ -22,39 +22,28 @@ def generate_launch_description():
 
     ros2_controllers_path = os.path.join(moveit_pkg, "config", "ros2_controllers.yaml")
 
-    # 1. robot_state_publisher (replaces Gazebo's)
-    robot_state_pub = Node(
-        package="robot_state_publisher",
-        executable="robot_state_publisher",
-        output="screen",
-        parameters=[
-            moveit_config.robot_description,
-            {"use_sim_time": False},
-        ],
-    )
-
     # 2. ros2_control_node (replaces Gazebo's gz_ros2_control plugin)
-    ros2_control_node = Node(
-        package="controller_manager",
-        executable="ros2_control_node",
-        output="screen",
-        parameters=[
-            moveit_config.robot_description,
-            ros2_controllers_path,
-            {"use_sim_time": False},
+   
+    # 1. robot_state_publisher (replaces Gazebo's)
+    robot_state_pub = TimerAction(
+        period=1.0,
+        actions=[
+            Node(
+                package="robot_state_publisher",
+                executable="robot_state_publisher",
+                output="screen",
+                parameters=[
+                    moveit_config.robot_description,
+                    {"use_sim_time": False},
+                ],
+            )
         ],
     )
 
-    # 3. Spawn your controllers (same ones Gazebo spawned)
-    spawn_controllers = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(moveit_pkg, "launch", "spawn_controllers.launch.py")
-        )
-    )
 
     # 4. MoveIt move_group (use_sim_time = false)
     move_group = TimerAction(
-        period=2.0,
+        period=3.5,
         actions=[
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
@@ -67,7 +56,7 @@ def generate_launch_description():
 
     # 5. RViz (use_sim_time = false)
     rviz = TimerAction(
-        period=3.0,
+        period=4.5,
         actions=[
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
@@ -77,20 +66,20 @@ def generate_launch_description():
             )
         ],
     )
-
+    
+    
     # 6. Arduino / PCA9685 serial bridge (uncomment and match your package/executable name)
-    # serial_bridge = Node(
-    #     package="your_hardware_pkg",
-    #     executable="serial_bridge",
-    #     output="screen",
-    #     parameters=[{"port": "/dev/ttyACM0", "baudrate": 115200}],
-    # )
+    serial_bridge = Node(
+        package="arm_vision",
+        executable="serial_bridge",
+        output="screen",
+        parameters=[{"port": "/dev/ttyACM0", "baudrate": 115200}],
+    )
+
 
     return LaunchDescription([
         robot_state_pub,
-        ros2_control_node,
-        spawn_controllers,
         move_group,
         rviz,
-        # serial_bridge,
+        serial_bridge,
     ])
