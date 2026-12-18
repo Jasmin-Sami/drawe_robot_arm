@@ -93,13 +93,8 @@ class HandController(Node):
             
             lm = hand_landmarks.landmark
             
-            if self.is_fist(lm):
-                self.smooth_vel = [0.0, 0.0, 0.0, 0.0]  # Freeze the arm when a fist is detected
-                self.current_status = "STOPPED"
-                self.lock_start_time = None
-                self.lock_progress = 0.0
-            # Handle locking gripper and origin if the lock gesture is detected
-            elif self.gripper_control_enabled:
+            # Handle gripper control
+            if self.gripper_control_enabled:
                 if self.is_ok_sign(lm):
                     now = self.get_clock().now().nanoseconds * 1e-9
                     if self.lock_start_time is None:
@@ -120,8 +115,7 @@ class HandController(Node):
                     self.lock_progress = 0.0
                     self.current_status = "CONTROLLING GRIPPER..."
                     self.gripper_control(lm)  # Control gripper based on hand landmarks
-                                    
-                    
+            # Handle postition control
             elif self.position_control_enabled:
                 if self.is_open_palm(lm):
                     # Freeze the arm while holding the lock gesture
@@ -145,7 +139,11 @@ class HandController(Node):
                         lock_msg = Bool()
                         lock_msg.data = True
                         self.origin_locked_publisher.publish(lock_msg)
-                    
+                elif self.is_fist(lm):
+                    self.smooth_vel = [0.0, 0.0, 0.0, 0.0]  # Freeze the arm when a fist is detected
+                    self.current_status = "STOPPED"
+                    self.lock_start_time = None
+                    self.lock_progress = 0.0
                 else:
                     # Reset the lock start time and progress if the lock gesture is not held
                     self.lock_start_time = None
@@ -160,8 +158,6 @@ class HandController(Node):
                     a * vz + (1 - a) * self.smooth_vel[2],
                     a * wz + (1 - a) * self.smooth_vel[3],
                     ]
-                    
-                    
         else:
             # If no hand is detected, reset the smoothed velocities to zero
             self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
@@ -363,6 +359,21 @@ class HandController(Node):
             lm[20].y < lm[18].y      # Pinky
         )
         return pinched and other_three_up
+    
+    def is_thumbs_up(self, lm):
+        # All 4 fingers curled like a fist (tip y BELOW PIP joint y)
+        four_fingers_curled = (
+            lm[8].y  > lm[6].y and   # Index
+            lm[12].y > lm[10].y and  # Middle
+            lm[16].y > lm[14].y and  # Ring
+            lm[20].y > lm[18].y      # Pinky
+        )
+        # Thumb pointing UP (tip y ABOVE its IP joint AND above the index knuckle)
+        thumb_up = (
+            lm[4].y < lm[3].y and
+            lm[4].y < lm[5].y
+        )
+        return four_fingers_curled and thumb_up
     
 # Main function to run the node
 def main(args=None):
