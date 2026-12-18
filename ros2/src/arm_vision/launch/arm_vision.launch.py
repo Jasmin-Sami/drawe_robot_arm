@@ -24,8 +24,20 @@ def generate_launch_description():
         output="screen",
         parameters=[{"use_sim_time": True}],
     )
+    
+    jog_bridge = Node(
+        package="arm_vision",
+        executable="jog_bridge",
+        name="jog_bridge",
+        output="screen",
+        parameters=[{"use_sim_time": True}],
+    )
+
 
     return LaunchDescription([
         usb_cam_node,
         hand_controller,
+        jog_bridge,
     ])
+    
+    

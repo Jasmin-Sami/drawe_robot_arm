@@ -30,6 +30,7 @@ setup(
         'console_scripts': [
             "hand_controller = arm_vision.hand_controller:main",
             "letter_ocr = arm_vision.letter_ocr:main",
+            "jog_bridge = arm_vision.jog_bridge:main", 
         ],
     },
 )

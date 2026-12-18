@@ -86,6 +86,7 @@ class HandController(Node):
         
         # Draw hand landmarks on the frame
         lm = None  # Initialize landmarks variable
+        axis = "STOP"     # Initalize axis
         if results.multi_hand_landmarks:
             for hand_landmarks in results.multi_hand_landmarks:
                 self.mp_draw.draw_landmarks(frame, hand_landmarks, self.mp_hands.HAND_CONNECTIONS)
@@ -150,67 +151,90 @@ class HandController(Node):
                     self.lock_progress = 0.0
                     self.current_status = "CONTROLLING POSITION..."
                     # Compute the steering velocities based on hand landmarks
-                    rx, ry, rz = self.compute_steering(lm)
-                    for i, raw in enumerate((rx, ry, rz)):
-                        self.smooth_vel[i] = (
-                            self.smooth_alpha * raw + (1.0 - self.smooth_alpha) * self.smooth_vel[i]
-                    )
+                    axis, vx, vy, vz = self.compute_axis_jog(lm)
+                    a = self.smooth_alpha
+                    self.smooth_vel = [
+                    a * vx + (1 - a) * self.smooth_vel[0],
+                    a * vy + (1 - a) * self.smooth_vel[1],
+                    a * vz + (1 - a) * self.smooth_vel[2],
+                    ]
+                    
                     
         else:
             # If no hand is detected, reset the smoothed velocities to zero
             self.smooth_vel = [0.0, 0.0, 0.0]
             self.lock_start_time = None
             self.lock_progress = 0.0
-                        
+            self.current_status = "STOPPED"
+             
 
         cmd = TwistStamped()
         cmd.header.stamp = self.get_clock().now().to_msg()
         cmd.header.frame_id = self.base_frame
-        cmd.twist.linear.x = self.smooth_vel[0] * self.max_lin_vel
-        cmd.twist.linear.y = self.smooth_vel[1] * self.max_lin_vel
-        cmd.twist.linear.z = self.smooth_vel[2] * self.max_lin_vel
+        cmd.twist.linear.x = self.smooth_vel[0] 
+        cmd.twist.linear.y = self.smooth_vel[1] 
+        cmd.twist.linear.z = self.smooth_vel[2] 
         self.jog_publisher.publish(cmd)
         
+        vel = self.smooth_vel[{'X': 0, 'Y': 1, 'Z': 2}[axis]] if axis in ('X', 'Y', 'Z') else 0.0
+        
         self.update_tcp_position()  # Update the TCP position from TF2
-        self.draw_hud(frame, lm)  # Draw HUD on the frame
+        self.draw_hud(frame, axis, vel)  # Draw HUD on the frame
         
         
         # Display the camera feed in a window
-        cv2.imshow("Pilot Hand Controller", frame)
+        cv2.imshow("DRAW-E Vision", frame)
         cv2.waitKey(1)
         
-    def draw_hud(self, frame, lm):
-        # Draw a simple HUD on the frame
+    def draw_hud(self, frame, axis, vel):
+        h, w = frame.shape[:2]
+        deadzone = self.deadzone
+        # 1. Center deadzone guide lines (only highlight when an axis is active)
+        left_x = int(w * (0.5 - deadzone / 2))
+        right_x = int(w * (0.5 + deadzone / 2))
+        line_color = (0, 255, 0) if axis in ('X', 'Y', 'Z') else (120, 120, 120)
+        cv2.line(frame, (left_x, 30), (left_x, h - 30), line_color, 1)
+        cv2.line(frame, (right_x, 30), (right_x, h - 30), line_color, 1)
+
+        # 2. Top status bar (semi-transparent)
         overlay = frame.copy()
-        cv2.rectangle(overlay, (0, 0), (854, 30), (0, 0, 0), -1)  # black rectangle on overlay
-        alpha = 0.5  # Transparency factor
+        cv2.rectangle(overlay, (0, 0), (w, 30), (0, 0, 0), -1)
+        alpha = 0.5
         cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
-        
-        # Display the current status message on the frame
-        cv2.putText(frame, self.current_status, (10, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
-        
-        # Telemetry strip
-        cv2.rectangle(frame, (0, frame.shape[0] - 30), (frame.shape[1], frame.shape[0]), (0, 0, 0), -1)  # black rectangle for telemetry
-        cv2.putText(frame, "Telemetry", (10, frame.shape[0] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
-        # Additional telemetry information can be added here
-        cv2.putText(frame, f"X: {self.tcp_x: .2f}, Y: {self.tcp_y: .2f}, Z: {self.tcp_z: .2f}", (frame.shape[1] - 400, frame.shape[0] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
-        cv2.putText(frame, f"ORIGIN: {'LOCKED' if self.origin_locked else 'UNLOCKED'}", (frame.shape[1] - 170, frame.shape[0] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
-        
-        # Steering arrow
-        if lm is not None and self.position_control_enabled:
-            h, w = frame.shape[:2]
-            p1 = (int(lm[5].x * w), int(lm[5].y * h))
-            p2 = (int(lm[8].x * w), int(lm[8].y * h))
-            cv2.arrowedLine(frame, p1, p2, (0, 255, 255), 3, tipLength=0.3)
-            
+
+        # Current status (left)
+        cv2.putText(frame, self.current_status, (10, 20),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
+
+        # Active axis & velocity (right side of top bar)
+        axis_color = {
+            'X': (0, 165, 255),   # orange
+            'Y': (0, 255, 255),   # yellow
+            'Z': (0, 255, 0),     # green
+        }.get(axis, (0, 0, 255))  # red for STOP / IDLE
+        axis_text = f"AXIS: {axis} | VEL: {vel:+.3f} m/s"
+        cv2.putText(frame, axis_text, (w - 280, 20),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, axis_color, 2)
+
+        # 3. Lock progress bar (just under top bar)
         if self.lock_progress > 0.0:
-            bar_w = int(frame.shape[1] * self.lock_progress)
+            bar_w = int(w * self.lock_progress)
             cv2.rectangle(frame, (0, 30), (bar_w, 38), (255, 180, 0), -1)
+
+        # 4. Bottom telemetry strip
+        cv2.rectangle(frame, (0, h - 30), (w, h), (0, 0, 0), -1)
+        cv2.putText(frame, "Telemetry", (10, h - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
 
         grip_text = f"GRIP: {'OPEN' if self.gripper_open else 'CLOSED'}"
         grip_color = (0, 255, 0) if self.gripper_open else (0, 100, 255)
-        cv2.putText(frame, grip_text, (130, frame.shape[0] - 10),
+        cv2.putText(frame, grip_text, (110, h - 10),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.4, grip_color, 1)
+
+        cv2.putText(frame, f"X: {self.tcp_x: .2f}, Y: {self.tcp_y: .2f}, Z: {self.tcp_z: .2f}",
+                    (w - 400, h - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
+        cv2.putText(frame, f"ORIGIN: {'LOCKED' if self.origin_locked else 'UNLOCKED'}",
+                    (w - 170, h - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
         
     def update_tcp_position(self):
         try:
@@ -228,24 +252,47 @@ class HandController(Node):
             self.get_logger().warn(f"Waiting for TF ({self.base_frame} -> {self.tcp_frame}): {ex}", throttle_duration_sec=2.0)
             return False
 
-    def compute_steering(self, lm):
-        dx = lm[8].x - lm[5].x
-        dz = -(lm[8].y - lm[5].y)   # invert Y so pointing UP is positive
-        dy = -(lm[8].z - lm[5].z)   # invert Z so pointing TOWARD camera is positive
+    def get_raised_fingers(self, lm):
+        # Returns a list of 4 booleans: [index, middle, ring, pinky].
+        tips = [8, 12, 16, 20]
+        pips = [6, 10, 14, 18]
+        return [lm[tip].y < lm[pip].y for tip, pip in zip(tips, pips)]
+    
 
-        mag = math.sqrt(dx*dx + dy*dy + dz*dz)
-        if mag < 1e-6:
-            return 0.0, 0.0, 0.0
+    def compute_axis_jog(self, lm):
+        raised = self.get_raised_fingers(lm)
+        count = sum(raised)
 
-        # Normalize to unit vector [-1.0, 1.0]
-        ux, uy, uz = dx / mag, dy / mag, dz / mag
+        # Select axis from finger count
+        if count == 1 and raised[0]:
+            axis = 'X'
+        elif count == 2 and raised[0] and raised[1]:
+            axis = 'Y'
+        elif count == 3 and raised[0] and raised[1] and raised[2]:
+            axis = 'Z'
+        else:
+            return 'STOP', 0.0, 0.0, 0.0
+        
+        offset = (lm[0].x - 0.5) * 2.0  # range [-1.0, 1.0]
+        
+        if abs(offset) < self.deadzone:
+            speed = 0.0
+        else:
+            norm = (abs(offset) - self.deadzone) / (1.0 - self.deadzone)
+            speed = self.max_lin_vel * norm * (1.0 if offset > 0 else -1.0)
 
-        #  Apply deadzone per axis
-        def apply_deadzone(val):
-            return 0.0 if abs(val) < self.deadzone else val
+        vx, vy, vz = 0.0, 0.0, 0.0
+        if axis == 'X':
+            vx = speed
+        elif axis == 'Y':
+            vy = speed
+        elif axis == 'Z':
+            vz = speed * 0.9    # Scale so it is slower to avoid slamming and for more percise control
 
-        return apply_deadzone(ux), apply_deadzone(uy), apply_deadzone(uz)
+        return axis, vx, vy, vz
+    
 
+    
     def is_pinching(self, lm):
         # Calculate the distance between the thumb tip (landmark 4) and index finger tip (landmark 8)
         thumb_tip = lm[4]
@@ -264,10 +311,11 @@ class HandController(Node):
     
     def gripper_control(self, lm):
         # Toggle gripper state only on the edge of pinching
-        if self.is_pinching and not self.was_pinching:
+        pinching = self.is_pinching(lm)
+        if pinching and not self.was_pinching:
             self.gripper_open = False  # Close the gripper
             self.was_pinching = True  # Update edge detection state
-        elif not self.is_pinching:
+        elif not pinching:
             self.was_pinching = False  # Reset edge detection when not pinching
             self.gripper_open = True  # Open the gripper
             
