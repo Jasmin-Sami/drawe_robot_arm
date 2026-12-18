@@ -40,6 +40,9 @@ from arm_drawing.letter_paths import (
     build_execution_sequence
 )
 
+LETTER_WIDTH_MM = 60.0
+LETTER_HEIGHT_MM = 80.0
+
 
 class TrajectoryDrawer(Node):
 
@@ -474,30 +477,18 @@ class TrajectoryDrawer(Node):
 
     def move_arm(self):
 
-        self.get_logger().info(
-            'Waiting for MoveIt...'
-        )
+        self.get_logger().info('Waiting for MoveIt...')
 
-        if not self.move_group_client.wait_for_server(
-            timeout_sec=10.0
-        ):
-
-            self.get_logger().error(
-                'MoveIt action server not available!'
-            )
-
-            return
+        if not self.move_group_client.wait_for_server(timeout_sec=10.0):
+            self.get_logger().error('MoveIt action server not available!')
+            return False
 
         goal = MoveGroup.Goal()
 
         goal.request.group_name = 'arm'
-
         goal.request.num_planning_attempts = 5
-
         goal.request.allowed_planning_time = 5.0
-
         goal.request.max_velocity_scaling_factor = 0.1
-
         goal.request.max_acceleration_scaling_factor = 0.1
 
         joint_targets = {
@@ -512,75 +503,52 @@ class TrajectoryDrawer(Node):
         for joint_name, target_position in joint_targets.items():
 
             joint_constraint = JointConstraint()
-
             joint_constraint.joint_name = joint_name
-
             joint_constraint.position = target_position
-
             joint_constraint.tolerance_above = 0.01
-
             joint_constraint.tolerance_below = 0.01
-
             joint_constraint.weight = 1.0
 
-            constraints.joint_constraints.append(
-                joint_constraint
-            )
+            constraints.joint_constraints.append(joint_constraint)
 
-        goal.request.goal_constraints.append(
-            constraints
-        )
-
+        goal.request.goal_constraints.append(constraints)
         goal.planning_options.plan_only = False
 
-        self.get_logger().info(
-            'Sending movement request to MoveIt...'
-        )
+        self.get_logger().info('Sending movement request to MoveIt...')
 
-        future = self.move_group_client.send_goal_async(
-            goal
-        )
+        future = self.move_group_client.send_goal_async(goal)
 
-        rclpy.spin_until_future_complete(
-            self,
-            future
-        )
+        rclpy.spin_until_future_complete(self, future)
 
         goal_handle = future.result()
 
         if goal_handle is None or not goal_handle.accepted:
+            self.get_logger().error('Movement request rejected!')
+            return False
 
-            self.get_logger().error(
-                'Movement request rejected!'
-            )
-
-            return
-
-        self.get_logger().info(
-            'Goal accepted. Waiting for execution...'
-        )
+        self.get_logger().info('Goal accepted. Waiting for execution...')
 
         result_future = goal_handle.get_result_async()
 
-        rclpy.spin_until_future_complete(
-            self,
-            result_future
-        )
+        rclpy.spin_until_future_complete(self, result_future)
 
-        result = result_future.result().result
+        wrapped_result = result_future.result()
+
+        if wrapped_result is None:
+            self.get_logger().error('No result received from MoveIt!')
+            return False
+
+        result = wrapped_result.result
 
         if result.error_code.val == 1:
+            self.get_logger().info('Movement completed successfully!')
+            return True
 
-            self.get_logger().info(
-                'Movement completed successfully!'
-            )
+        self.get_logger().error(
+            f'Movement failed. MoveIt error code: {result.error_code.val}'
+        )
 
-        else:
-
-            self.get_logger().error(
-                f'Movement failed. '
-                f'MoveIt error code: {result.error_code.val}'
-            )
+        return False
 
     # --------------------------------------------------
     # OLD CARTESIAN DIAGNOSTIC
@@ -752,8 +720,17 @@ class TrajectoryDrawer(Node):
 
         try:
 
-            strokes = get_letter_strokes(letter)
+            strokes = get_letter_strokes(
+                letter,
+                width=LETTER_WIDTH_MM,
+                height=LETTER_HEIGHT_MM
+            )
 
+            self.get_logger().info(
+                f'Letter dimensions: '
+                f'{LETTER_WIDTH_MM} x {LETTER_HEIGHT_MM} mm'
+            )
+            
         except ValueError as error:
 
             self.get_logger().error(str(error))
@@ -927,15 +904,24 @@ def main(args=None):
 
     node = TrajectoryDrawer()
 
-    node.move_arm()
+    try:
+        letter = input("Enter a letter to draw (M, J, O, A, K): ")
+        letter = letter.strip().upper()
 
-    node.plan_letter('M')
+        if letter not in ['M', 'J', 'O', 'A', 'K']:
+            print("Invalid letter! Supported letters: M, J, O, A, K")
+            return
 
-    node.destroy_node()
+        if node.move_arm():
+            node.plan_letter(letter)
+        else:
+            node.get_logger().error(
+                'Drawing cancelled because initial movement failed.'
+            )
 
-    rclpy.shutdown()
+    except KeyboardInterrupt:
+        print("\nDrawing interrupted.")
 
-
-if __name__ == '__main__':
-
-    main()
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
