@@ -87,44 +87,32 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
             (width, height)
         ]
 
-        # Stroke 2: Vertical line and bottom curve
-        points = []
-
+        # Stroke 2: Vertical stem that continues into a rounded hook
         stem_x = width * 0.68
-        curve_start_y = height * 0.30
 
-        points.append((stem_x, height))
-        points.append((stem_x, curve_start_y))
+        radius_x = width * 0.25
+        radius_y = height * 0.25
 
-        # Bezier curve
-        start = (stem_x, curve_start_y)
-        control1 = (stem_x, 0.0)
-        control2 = (width * 0.20, 0.0)
-        end = (width * 0.20, curve_start_y)
+        center_x = stem_x - radius_x
+        center_y = radius_y
 
-        number_of_points = 30
+        points = [
+            (stem_x, height),
+            (stem_x, center_y)
+        ]
+
+        # Elliptical arc: starts at the stem, goes under the letter and
+        # ends going up on the left side (200 degrees of rotation).
+        number_of_points = 40
+        sweep = math.radians(200)
 
         for i in range(1, number_of_points + 1):
-            t = i / number_of_points
+            angle = -sweep * i / number_of_points
 
-            x = (
-                (1 - t)**3 * start[0]
-                + 3 * (1 - t)**2 * t * control1[0]
-                + 3 * (1 - t) * t**2 * control2[0]
-                + t**3 * end[0]
-            )
-
-            y = (
-                (1 - t)**3 * start[1]
-                + 3 * (1 - t)**2 * t * control1[1]
-                + 3 * (1 - t) * t**2 * control2[1]
-                + t**3 * end[1]
-            )
+            x = center_x + radius_x * math.cos(angle)
+            y = center_y + radius_y * math.sin(angle)
 
             points.append((x, y))
-
-        # Short horizontal line to the left
-        points.append((0.0, curve_start_y))
 
         return [top_stroke, points]
 
