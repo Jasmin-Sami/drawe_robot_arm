@@ -130,6 +130,10 @@ ros2 run rqt_joint_trajectory_controller rqt_joint_trajectory_controller
 ```bash
 ros2 launch moveit_config main_sim.launch.py
 ```
+### Run Letter Drawing
+```bash
+ros2 run arm_drawing trajectory_drawer
+```
 ---
 
 ## ⚙️ CAD to ROS 2 Workflow
