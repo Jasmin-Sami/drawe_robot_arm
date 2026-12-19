@@ -1457,6 +1457,8 @@ def main(args=None):
                     'Drawing cancelled because initial movement failed.'
                 )
 
+            print("\nReady for the next letter.")
+
     except KeyboardInterrupt:
         print("\\nDrawing interrupted.")
 
