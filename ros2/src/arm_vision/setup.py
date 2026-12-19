@@ -14,6 +14,8 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         (os.path.join("share", package_name, "launch"), glob("launch/*.launch.py")),
+        (os.path.join('share', package_name, 'models'), glob('models/*')),
+        (os.path.join('share', package_name, 'references'), glob('references/*')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -29,9 +31,9 @@ setup(
     entry_points={
         'console_scripts': [
             "hand_controller = arm_vision.hand_controller:main",
-            "facial_recognition = arm_vision.facial_recognition:main",
             "jog_bridge = arm_vision.jog_bridge:main", 
             "serial_bridge = arm_vision.serial_bridge:main",
+            "face_recognition = arm_vision.face_recognition:main"
         ],
     },
 )
