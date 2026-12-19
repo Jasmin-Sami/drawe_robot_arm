@@ -1,0 +1,1 @@
+[draw_e,ArmInfo]=importrobot('robot_arm')
