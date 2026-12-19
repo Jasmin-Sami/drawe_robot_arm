@@ -1,4 +1,6 @@
 import rclpy
+import queue
+import threading
 
 from rclpy.node import Node
 from rclpy.action import ActionClient
@@ -6,6 +8,7 @@ from rclpy.action import ActionClient
 import time
 
 from sensor_msgs.msg import JointState
+from std_msgs.msg import String,Float64
 
 from geometry_msgs.msg import Pose, PoseStamped
 
@@ -89,6 +92,33 @@ class TrajectoryDrawer(Node):
 
         super().__init__('trajectory_drawer')
 
+        # Queue for manual and computer-vision letters
+        self.command_queue = queue.Queue()
+
+        # Receive recognized letters from Face Recognition
+        self.letter_sub = self.create_subscription(
+            String,
+            '/face_id/letter',
+            self.letter_callback,
+            10
+        )
+
+        self.get_logger().info(
+            'Listening for recognized letters on /face_id/letter'
+        )
+
+        # Receive paper height from Computer Vision
+        self.paper_z_sub = self.create_subscription(
+            Float64,
+            '/vision/paper_z',
+            self.paper_z_callback,
+            10
+        )
+
+        self.get_logger().info(
+            'Listening for paper height on /vision/paper_z'
+        )
+
         # MoveGroup action client
         self.move_group_client = ActionClient(
             self,
@@ -164,6 +194,44 @@ class TrajectoryDrawer(Node):
         self.path_timer = self.create_timer(
             0.033,
             self.track_tcp_path
+        )
+
+    # --------------------------------------------------
+    # COMPUTER VISION LETTER CALLBACK
+    # --------------------------------------------------
+
+    def letter_callback(self, msg):
+
+        letter = msg.data.strip().upper()
+
+        if letter not in SUPPORTED_LETTERS:
+            self.get_logger().warning(
+                f'Unsupported CV letter received: {letter}'
+            )
+            return
+
+        self.command_queue.put(('vision', letter))
+
+        self.get_logger().info(
+            f'CV letter received and queued: {letter}'
+        )
+
+    def paper_z_callback(self, msg):
+
+        new_z = msg.data
+
+        # Accept only positive, finite values in meters
+        if not (0.0 < new_z < float('inf')):
+            self.get_logger().warning(
+                f'Invalid paper Z received: {new_z}'
+            )
+            return
+
+        self.paper_z_m = new_z
+
+        self.get_logger().info(
+            f'Paper Z updated: {self.paper_z_m:.4f} m '
+            f'({self.paper_z_m * 1000.0:.1f} mm)'
         )
 
     # --------------------------------------------------
@@ -1309,6 +1377,30 @@ class TrajectoryDrawer(Node):
 
 
 # ------------------------------------------------------
+# MANUAL INPUT THREAD
+# ------------------------------------------------------
+
+def manual_input_thread(command_queue):
+
+    while True:
+        try:
+            letter = input(
+                "Enter a letter (M, J, O, A, K), "
+                "or q to quit: "
+            ).strip().upper()
+
+        except EOFError:
+            command_queue.put(('quit', None))
+            return
+
+        if letter in ('Q', 'QUIT', 'EXIT'):
+            command_queue.put(('quit', None))
+            return
+
+        command_queue.put(('manual', letter))
+
+
+# ------------------------------------------------------
 # MAIN
 # ------------------------------------------------------
 
@@ -1318,20 +1410,42 @@ def main(args=None):
 
     node = TrajectoryDrawer()
 
-    try:
-        # Keep asking for letters until the user types q
-        while True:
-            letter = input(
-                "Enter a letter to draw (M, J, O, A, K) or q to quit: "
-            )
-            letter = letter.strip().upper()
+    # Read terminal input in a separate thread.
+    # The main thread remains responsible for ROS callbacks.
+    input_thread = threading.Thread(
+        target=manual_input_thread,
+        args=(node.command_queue,),
+        daemon=True
+    )
+    input_thread.start()
 
-            if letter in ('Q', 'QUIT', 'EXIT'):
+    try:
+        while rclpy.ok():
+
+            # Process ROS callbacks, including Face Recognition.
+            rclpy.spin_once(
+                node,
+                timeout_sec=0.1
+            )
+
+            try:
+                source, letter = node.command_queue.get_nowait()
+            except queue.Empty:
+                continue
+
+            if source == 'quit':
                 break
 
             if letter not in SUPPORTED_LETTERS:
-                print("Invalid letter! Supported letters: M, J, O, A, K")
+                print(
+                    f"Invalid letter: {letter}. "
+                    "Supported letters: M, J, O, A, K"
+                )
                 continue
+
+            node.get_logger().info(
+                f'Starting letter {letter} from {source}'
+            )
 
             if node.move_arm():
                 node.plan_letter(letter)
@@ -1341,8 +1455,14 @@ def main(args=None):
                 )
 
     except KeyboardInterrupt:
-        print("\nDrawing interrupted.")
+        print("\\nDrawing interrupted.")
 
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
