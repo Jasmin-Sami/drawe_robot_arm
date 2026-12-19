@@ -75,6 +75,9 @@ JOINT_LIMITS = {
 }
 JOINT_LIMIT_MARGIN = 0.001
 
+# Maximum Z difference allowed to consider the pen touching the paper
+PEN_DOWN_Z_TOLERANCE_M = 0.002
+
 
 def keep_inside_limits(joint_name, value):
 
@@ -326,7 +329,6 @@ class TrajectoryDrawer(Node):
     def track_tcp_path(self):
 
         if not self.path_tracking_active:
-
             return
 
         try:
@@ -340,25 +342,26 @@ class TrajectoryDrawer(Node):
             point = Point()
 
             point.x = transform.transform.translation.x
-
             point.y = transform.transform.translation.y
-
             point.z = transform.transform.translation.z
 
             if (
                 self.lowest_tcp_z is None
                 or point.z < self.lowest_tcp_z
             ):
-
                 self.lowest_tcp_z = point.z
 
-            pen_down = self.pen_is_drawing()
+            # Detect pen-down using the actual TCP height
+            # instead of comparing joint trajectory points.
+            pen_down = (
+                abs(point.z - self.paper_z_m)
+                <= PEN_DOWN_Z_TOLERANCE_M
+            )
 
             if pen_down:
 
-                # A new stroke starts every time the pen touches the paper
+                # Start a new stroke whenever the pen touches the paper
                 if not self.pen_is_down:
-
                     self.path_strokes.append([])
 
                 self.path_strokes[-1].append(point)
