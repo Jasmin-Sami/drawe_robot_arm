@@ -1,0 +1,375 @@
+\documentclass[12pt,a4paper]{report}
+
+% =========================
+% Packages
+% =========================
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{setspace}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+
+% =========================
+% Page Setup
+% =========================
+
+\geometry{
+    left=2.5cm,
+    right=2.5cm,
+    top=2.5cm,
+    bottom=2.5cm
+}
+
+\onehalfspacing
+
+% =========================
+% Colors and Formatting
+% =========================
+
+\definecolor{mainblue}{RGB}{25,65,110}
+
+\titleformat{\chapter}
+{\normalfont\huge\bfseries\color{mainblue}}
+{\thechapter.}{15pt}{}
+
+\titleformat{\section}
+{\normalfont\Large\bfseries\color{mainblue}}
+{\thesection}{1em}{}
+
+% =========================
+% Hyperlinks
+% =========================
+
+\hypersetup{
+    hidelinks
+}
+
+% =========================
+% Header and Footer
+% =========================
+
+\pagestyle{fancy}
+\fancyhf{}
+
+\fancyhead[L]{Robot Arm Drawing System}
+\fancyhead[R]{Team 9}
+
+\fancyfoot[C]{\thepage}
+
+\setlength{\headheight}{15pt}
+
+% =========================
+% Document
+% =========================
+
+\begin{document}
+
+% =========================
+% Title Page
+% =========================
+
+\begin{titlepage}
+    \centering
+
+    \vspace*{1cm}
+
+    {\Large University of Alexandria}\\[0.3cm]
+    {\large Faculty of Engineering}\\[0.3cm]
+    {\large Mechatronics Department}
+
+    \vspace{2cm}
+
+    {\Huge\bfseries\color{mainblue}
+    Robot Arm Drawing System}
+
+    \vspace{0.5cm}
+
+    {\Large Project Documentation}
+
+    \vspace{1.5cm}
+
+    {\Large\bfseries Team 9}
+
+    \vspace{1cm}
+
+    \begin{flushleft}
+        \large
+        \textbf{Team Members:}
+
+        \vspace{0.4cm}
+
+        1. Name: [Member 1 Name]
+        \hfill ID: [Member 1 ID]
+
+        \vspace{0.3cm}
+
+        2. Name: [Member 2 Name]
+        \hfill ID: [Member 2 ID]
+
+        \vspace{0.3cm}
+
+        3. Name: [Member 3 Name]
+        \hfill ID: [Member 3 ID]
+
+        \vspace{0.3cm}
+
+        4. Name: [Member 4 Name]
+        \hfill ID: [Member 4 ID]
+
+        \vspace{0.3cm}
+
+        5. Name: [Member 5 Name]
+        \hfill ID: [Member 5 ID]
+
+        \vspace{0.3cm}
+
+        6. Name: [Member 6 Name]
+        \hfill ID: [Member 6 ID]
+
+    \end{flushleft}
+
+    \vfill
+
+    {\large Academic Year 2026--2027}
+
+\end{titlepage}
+
+% =========================
+% Table of Contents
+% =========================
+
+\tableofcontents
+\newpage
+
+% =========================
+% Chapter 1
+% =========================
+
+\chapter{Introduction}
+
+\section{Project Overview}
+
+Write a brief introduction about the robot arm drawing system.
+
+\section{Project Objectives}
+
+Describe the main objectives of the project.
+
+% =========================
+% Chapter 2
+% =========================
+
+\chapter{System Overview}
+
+\section{System Description}
+
+Explain how the complete system works.
+
+\section{System Architecture}
+
+Add the overall system architecture diagram.
+
+% =========================
+% Chapter 3
+% =========================
+
+\chapter{Mechanical Design}
+
+\section{Robot Arm Structure}
+
+Describe the mechanical structure of the robot arm.
+
+\section{End Effector}
+
+Describe the pen holder and the drawing mechanism.
+
+\section{Mechanical Design Figures}
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox[c][5cm][c]{0.8\textwidth}{
+        \centering Add Mechanical Design Image Here
+    }}
+    \caption{Robot Arm Mechanical Design}
+\end{figure}
+
+% =========================
+% Chapter 4
+% =========================
+
+\chapter{Hardware and Electronics}
+
+\section{Hardware Components}
+
+List and describe the hardware components used in the project.
+
+\section{Electronic Connections}
+
+Explain the electronic connections and motor control system.
+
+\section{Hardware Figures}
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox[c][5cm][c]{0.8\textwidth}{
+        \centering Add Hardware Image Here
+    }}
+    \caption{Hardware Components}
+\end{figure}
+
+% =========================
+% Chapter 5
+% =========================
+
+\chapter{ROS 2 and MoveIt 2}
+
+\section{ROS 2 Setup}
+
+Explain the ROS 2 environment and package structure.
+
+\section{MoveIt 2 Configuration}
+
+Describe the robot configuration and motion planning setup.
+
+\section{Robot Control}
+
+Explain how commands are sent to control the robot arm.
+
+% =========================
+% Chapter 6
+% =========================
+
+\chapter{Trajectory Generation}
+
+\section{Drawing Path Generation}
+
+Explain how drawing paths are generated.
+
+\section{Letter Generation}
+
+Describe the generation of the required letters.
+
+\section{Pen Movement}
+
+Explain pen lifting and pen-down movements during drawing.
+
+% =========================
+% Chapter 7
+% =========================
+
+\chapter{Simulation}
+
+\section{Gazebo Simulation}
+
+Describe the robot simulation in Gazebo.
+
+\section{RViz Visualization}
+
+Explain how RViz is used to visualize the robot and its motion.
+
+\section{Simulation Results}
+
+Add screenshots and describe the simulation results.
+
+% =========================
+% Chapter 8
+% =========================
+
+\chapter{Computer Vision}
+
+\section{Face Recognition}
+
+Explain the face recognition system.
+
+\section{Letter Selection}
+
+Describe how the recognized person is associated with a drawing command.
+
+\section{Vision Integration}
+
+Explain the communication between the computer vision system and ROS 2.
+
+% =========================
+% Chapter 9
+% =========================
+
+\chapter{MATLAB, Simulink and Simscape}
+
+\section{MATLAB Implementation}
+
+Describe the MATLAB scripts and calculations used in the project.
+
+\section{Simulink Model}
+
+Explain the Simulink model and its purpose in the system.
+
+\section{Simscape Model}
+
+Describe the Simscape components, physical modeling, and their role in the project.
+
+\section{Results and Analysis}
+
+Add the relevant MATLAB plots, Simulink diagrams, Simscape models, and results.
+
+% =========================
+% Chapter 10
+% =========================
+
+\chapter{Results and Testing}
+
+\section{System Testing}
+
+Describe the tests performed on the complete system.
+
+\section{Results}
+
+Present the final results and project performance.
+
+\section{Challenges}
+
+Describe the main challenges encountered during implementation.
+
+% =========================
+% Chapter 11
+% =========================
+
+\chapter{Conclusion}
+
+Summarize the completed work and the final system.
+
+% =========================
+% References
+% =========================
+
+\begin{thebibliography}{9}
+
+\bibitem{ros}
+ROS 2 Documentation.
+\url{https://docs.ros.org/}
+
+\bibitem{moveit}
+MoveIt 2 Documentation.
+\url{https://moveit.picknik.ai/}
+
+\bibitem{matlab}
+MATLAB Documentation.
+\url{https://www.mathworks.com/help/matlab/}
+
+\bibitem{simulink}
+Simulink Documentation.
+\url{https://www.mathworks.com/help/simulink/}
+
+\bibitem{simscape}
+Simscape Documentation.
+\url{https://www.mathworks.com/help/simscape/}
+
+\end{thebibliography}
+
+\end{document}
+```
