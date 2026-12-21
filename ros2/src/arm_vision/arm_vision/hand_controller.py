@@ -97,7 +97,6 @@ class HandController(Node):
         if not self.state == 'HAND CONTROL':
             return
         frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
-        frame = cv2.resize(frame, (854, 480))
         frame = cv2.flip(frame, 1)
 
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -390,7 +389,12 @@ class HandController(Node):
             lm[16].y > lm[14].y and
             lm[20].y > lm[18].y
         )
-        thumb_up = lm[4].y < lm[3].y and lm[4].y < lm[5].y
+        # Thumb tip clearly above IP joint, MCP joint, AND index MCP
+        thumb_up = (
+            lm[4].y < lm[3].y - 0.04 and
+            lm[4].y < lm[2].y and
+            lm[4].y < lm[5].y - 0.05
+        )
         return four_fingers_curled and thumb_up
 
 

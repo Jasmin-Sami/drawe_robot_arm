@@ -8,7 +8,7 @@ from launch.actions import (
 )
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetParameter
 
 
 def generate_launch_description():
@@ -35,18 +35,20 @@ def generate_launch_description():
             'image_width': 640,
             'image_height': 480,
             'framerate': 30.0,
+            'use_sim_time': False,
         }],
     )
 
     # 2. Hardware / Serial Bridge
     serial_bridge_node = Node(
-        package='arm_vision',  # Change if serial_bridge is in another package
+        package='arm_vision',
         executable='serial_bridge',
         name='serial_bridge',
         output='screen',
         parameters=[{
             'port': LaunchConfiguration('port'),
             'baudrate': LaunchConfiguration('baudrate'),
+            'use_sim_time': False,
         }],
     )
 
@@ -56,6 +58,7 @@ def generate_launch_description():
         executable='jog_bridge',
         name='jog_bridge',
         output='screen',
+        parameters=[{'use_sim_time': False}],
     )
 
     # 4. Vision Nodes (start after 2s so /image_raw is ready)
@@ -64,6 +67,7 @@ def generate_launch_description():
         executable='hand_controller',
         name='hand_controller',
         output='screen',
+        parameters=[{'use_sim_time': False}],
     )
 
     face_id_node = Node(
@@ -71,7 +75,10 @@ def generate_launch_description():
         executable='face_recognition',
         name='face_id_node',
         output='screen',
-        parameters=[{'show': False}],  # Use VisionViewer for the shared window
+        parameters=[{
+            'show': False,
+            'use_sim_time': False,
+        }],
     )
 
     cam_display = Node(
@@ -79,6 +86,7 @@ def generate_launch_description():
         executable='cam_display',
         name='cam_display',
         output='screen',
+        parameters=[{'use_sim_time': False}],
     )
 
     # 5. Drawing Node (in its own terminal so manual keyboard input still works)
@@ -88,31 +96,36 @@ def generate_launch_description():
         name='trajectory_drawer',
         output='screen',
         prefix='gnome-terminal --',
+        parameters=[{'use_sim_time': False}],
     )
 
     # 6. Task Coordinator (starts last, after 4s, so all subscribers are listening)
     task_coordinator_node = Node(
-        package='arm_vision',
+        package='arm_drawing',
         executable='task_coordinator',
         name='task_coordinator',
         output='screen',
+        parameters=[{'use_sim_time': False}],
     )
 
-    # (Optional) Uncomment if you want this file to launch MoveIt + RViz too:
-    # moveit_launch = IncludeLaunchDescription(
-    #     PythonLaunchDescriptionSource(
-    #         os.path.join(
-    #             get_package_share_directory('moveit_config'),
-    #             'launch',
-    #             'demo.launch.py',
-    #         )
-    #     )
-    # )
+    # MoveIt + RViz + ros2_control
+    moveit_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(
+                get_package_share_directory('moveit_config'),
+                'launch',
+                'main_real.launch.py',
+            )
+        ),
+        launch_arguments={'use_sim_time': 'false'}.items(),
+    )
 
     return LaunchDescription([
+        # Enforces use_sim_time:=False globally across all included launches/nodes
+        SetParameter(name='use_sim_time', value=False),
         serial_port_arg,
         baudrate_arg,
-        # moveit_launch,
+        moveit_launch,
         usb_cam_node,
         serial_bridge_node,
         jog_bridge_node,

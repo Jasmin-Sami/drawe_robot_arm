@@ -22,8 +22,10 @@ class VisionViewer(Node):
     def state_cb(self, msg: String):
         self.state = msg.data
 
-    def show(self, msg: Image):
+    def show(self, msg: Image, flip=False):
         frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+        if flip:
+            frame = cv2.flip(frame, 1)
         cv2.putText(frame, f'MODE: {self.state}', (15, 35),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
         cv2.imshow(self.window_name, frame)
@@ -31,7 +33,7 @@ class VisionViewer(Node):
 
     def raw_cb(self, msg: Image):
         if self.state not in ('HAND CONTROL', 'FACE ID'):
-            self.show(msg)
+            self.show(msg,flip=True)
 
     def hand_cb(self, msg: Image):
         if self.state == 'HAND CONTROL':

@@ -158,12 +158,14 @@ class FaceRecognition(Node):
     # Camera callback
     def callback(self, msg):
 
-        if self.state != 'FACE ID':
+        if not self.state == 'FACE ID':
             return
 
         frame = self.bridge.imgmsg_to_cv2(
             msg, desired_encoding='bgr8'
         )
+        
+        frame = cv2.flip(frame, 1)
 
         face = self.detect_face(frame)
 
