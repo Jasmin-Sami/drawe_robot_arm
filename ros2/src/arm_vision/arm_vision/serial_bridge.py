@@ -108,7 +108,6 @@ class SerialBridge(Node):
 
         line = ','.join(angles_deg) + '\n'
         try:
-            self.get_logger().info(f'TX -> {line.strip()}')
             self.ser.write(line.encode('ascii'))
         except serial.SerialException as e:
             self.get_logger().error(f'Serial write failed: {e}')
