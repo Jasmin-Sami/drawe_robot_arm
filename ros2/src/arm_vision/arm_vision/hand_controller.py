@@ -9,6 +9,7 @@ import math
 from std_msgs.msg import Bool
 from geometry_msgs.msg import TwistStamped
 from sensor_msgs.msg import Image
+from std_msgs.msg import Float64
 # Computer vision libraries
 from cv_bridge import CvBridge
 import cv2
@@ -68,6 +69,8 @@ class HandController(Node):
         self.jog_publisher = self.create_publisher(TwistStamped, '/jog_cmd', 10)  # Publishes jog commands to servo_controller node
         self.origin_locked_publisher = self.create_publisher(Bool, '/origin_locked', 10)  # Publishes origin lock status to coordinator node
         self.gripper_publisher = self.create_publisher(Bool, '/gripper_cmd', 10) # Publishes gripper commands to servo_controller node
+        self.paper_z_pub = self.create_publisher(Float64, '/vision/paper_z', 10) # Publishes the locked z height so trajectory drawing could start
+        self.move_on
         
         self.get_logger().info("Hand Controller Node has been started!")  # Log info message
         
@@ -94,6 +97,29 @@ class HandController(Node):
             lm = hand_landmarks.landmark
             
             # Handle gripper control
+            if self.is_thumbs_up(lm):
+                # Stop moving as it transitions to next phase
+                self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
+                
+                now = self.get_clock().now().nanoseconds * 1e-9
+                if self.lock_start_time is None:
+                    self.lock_start_time = now
+                
+                elapsed = now - self.lock_start_time
+                self.lock_progress = min(elapsed / self.lock_hold_sec, 1.0)
+                self.current_status = "NEXT STAGE: FACE DETECTION..."
+                
+                if self.lock_progress >= 1.0:
+                    self.position_control_enabled = False
+                    self.gripper_control_enabled = False
+                    self.lock_start_time = None
+                    self.lock_progress = 0.0
+                    self.current_status = "FACE DETECTION"
+                    self.paper_z_pub.publish(Float64(data=float(self.tcp_z)))
+                    # Publish the origin lock status to the coordinator node
+                    next_stage= Bool()
+                    next_stage.data = True
+                    self.next_stage_pub.publish(next_stage)
             if self.gripper_control_enabled:
                 if self.is_ok_sign(lm):
                     now = self.get_clock().now().nanoseconds * 1e-9
@@ -102,14 +128,14 @@ class HandController(Node):
 
                     elapsed = now - self.lock_start_time
                     self.lock_progress = min(elapsed / self.lock_hold_sec, 1.0)
-                    self.current_status = "LOCKING GRIPPER..."
+                    self.current_status = "LOCKING GRIPPER..." if self.gripper_control_enabled == False else self.current_status = "UNLOCKING GRIPPER"
                     
                     if self.lock_progress >= 1.0:
-                        self.gripper_control_enabled = False
-                        self.position_control_enabled = True
+                        self.gripper_control_enabled != self.gripper_control_enabled
+                        self.position_control_enabled != self.gripper_control_enabled
                         self.lock_start_time = None
                         self.lock_progress = 0.0
-                        self.current_status = "GRIPPER LOCKED, POSITION CONTROL ENABLED"
+                        self.current_status = "GRIPPER LOCKED" if self.gripper_control_enabled == False else self.current_status = "GRIPPER UNLOCKED"
                 else:
                     self.lock_start_time = None
                     self.lock_progress = 0.0
@@ -127,17 +153,17 @@ class HandController(Node):
                     
                     elapsed = now - self.lock_start_time
                     self.lock_progress = min(elapsed / self.lock_hold_sec, 1.0)
-                    self.current_status = "LOCKING ORIGIN..."
+                    self.current_status = "LOCKING ORIGIN..." if self.origin_locked==False else self.current_status = "UNLOCKING ORIGIN..."
                     
                     if self.lock_progress >= 1.0:
-                        self.origin_locked = True
-                        self.position_control_enabled = False
+                        self.origin_locked != self.origin_locked
+                        self.position_control_enabled != self.position_control_enabled
                         self.lock_start_time = None
                         self.lock_progress = 0.0
-                        self.current_status = "ORIGIN LOCKED"
+                        self.current_status = "ORIGIN LOCKED" if self.origin_locked==False else self.current_status = "CONTROLLING POSITION..."
                         # Publish the origin lock status to the coordinator node
                         lock_msg = Bool()
-                        lock_msg.data = True
+                        lock_msg.data = self.origin_locked
                         self.origin_locked_publisher.publish(lock_msg)
                 elif self.is_fist(lm):
                     self.smooth_vel = [0.0, 0.0, 0.0, 0.0]  # Freeze the arm when a fist is detected

@@ -91,7 +91,7 @@ PEN_DOWN_Z_TOLERANCE_M = 0.002
 # Joint limits in radians.
 # The robot is kept slightly inside the actual joint limits.
 JOINT_LIMITS = {
-    'rotating_base_joint': (-3.14, 3.14),
+    'rotating_base_joint': (-1.5708, 1.5708), # Base servo turned out to be 180 deg servo (I tried it) ☹️
     'shoulder_joint': (-1.5708, 1.5708),
     'forearm_joint': (-1.5708, 1.5708),
     'gripper_joint': (-1.5708, 1.5708)
@@ -1612,15 +1612,11 @@ def main(args=None):
             )
 
             # --------------------------------------------------
-            # MOVE TO INITIAL POSITION
+            # MOVE TO INITIAL POSITION ONLY IF MANUAL COMMAND
             # --------------------------------------------------
-
-            if node.move_arm():
+            
+            if source=='vision' or node.move_arm():
                 node.plan_letter(letter)
-            else:
-                node.get_logger().error(
-                    'Drawing cancelled because initial movement failed.'
-                )
 
             # Drawing command is finished, whether successful or not.
             # Allow the manual input thread to ask for another letter.
