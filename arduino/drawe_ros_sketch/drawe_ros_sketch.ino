@@ -19,6 +19,7 @@ void setup() {
   pwm.begin();
   pwm.setPWMFreq(50);  // Standard 50 Hz for analog/hobby servos
   // No initial setServoAngle() calls here so servos don't jump before ROS sends a pose
+  Serial.setTimeout(50)
 }
 
 void loop() {
