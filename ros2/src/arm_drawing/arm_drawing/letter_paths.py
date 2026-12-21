@@ -39,7 +39,7 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
         radius_x = width / 2.0
         radius_y = height / 2.0
 
-        number_of_points = 40
+        number_of_points = 20
 
         for i in range(number_of_points + 1):
             angle = 2.0 * math.pi * i / number_of_points
@@ -75,8 +75,8 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
                 (width, 0.0)
             ],
             [
-                (width * 0.25, height * 0.4),
-                (width * 0.75, height * 0.4)
+                (width * 0.2, height * 0.4),
+                (width * 0.8, height * 0.4)
             ]
         ]
 
@@ -103,7 +103,7 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
 
         # Elliptical arc: starts at the stem, goes under the letter and
         # ends going up on the left side (200 degrees of rotation).
-        number_of_points = 40
+        number_of_points = 20
         sweep = math.radians(200)
 
         for i in range(1, number_of_points + 1):
@@ -113,6 +113,8 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
             y = center_y + radius_y * math.sin(angle)
 
             points.append((x, y))
+    else:
+        raise ValueError(f"Unsupported letter: {letter}")
 
         return [top_stroke, points]
 

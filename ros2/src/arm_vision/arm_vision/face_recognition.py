@@ -121,7 +121,7 @@ class FaceIdNode(Node):
         # Publishers
         self.pub_img = self.create_publisher(
             Image,
-            "face_id/image_annotated",
+            "face_id/debug_image",
             10
         )
 

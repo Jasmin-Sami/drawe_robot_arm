@@ -122,7 +122,7 @@ class TrajectoryDrawer(Node):
         # Unit: meters, relative to base_link.
         self.paper_z_sub = self.create_subscription(
             Float64,
-            '/vision/paper_z',
+            '/hand_controller/paper_z',
             self.paper_z_callback,
             10
         )
