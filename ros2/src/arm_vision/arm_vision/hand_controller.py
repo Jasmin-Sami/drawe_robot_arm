@@ -6,7 +6,7 @@ import rclpy
 from rclpy.node import Node
 
 # Required message types
-from std_msgs.msg import Bool, Float64
+from std_msgs.msg import Bool, Float64, String
 from geometry_msgs.msg import TwistStamped
 from sensor_msgs.msg import Image
 
@@ -67,10 +67,15 @@ class HandController(Node):
         )
 
         # Publishers
+        ## Motion publishers
         self.jog_publisher = self.create_publisher(TwistStamped, '/jog_cmd', 10)
-        self.origin_locked_publisher = self.create_publisher(Bool, '/origin_locked', 10)
         self.gripper_publisher = self.create_publisher(Bool, '/gripper_cmd', 10)
-        self.paper_z_pub = self.create_publisher(Float64, '/vision/paper_z', 10)
+        
+        ## Status publishers
+        self.origin_locked_publisher = self.create_publisher(Bool, '/hand_controller/origin_locked', 10)
+        self.paper_z_pub = self.create_publisher(Float64, '/hand_controller/paper_z', 10)
+        
+        ## Frame publisher
         self.debug_pub = self.create_publisher(Image, '/hand_controller/debug_image', 10)
 
         self.get_logger().info("Hand Controller Node has been started!")
@@ -79,8 +84,18 @@ class HandController(Node):
         self.camera_subscription = self.create_subscription(
             Image, '/image_raw', self.image_callback, 10
         )
+        
+        # State subscriber & variable
+        self.state_subscription = self.create_subscription(String, '/task/state', self.task_change_callback, 10)
+        self.state = None
+        
+    def task_change_callback(self, msg):
+        self.state = msg.data   # Get status from task coordinator
 
     def image_callback(self, msg):
+        # Work only if current state is FACE ID
+        if not self.state == 'HAND CONTROL':
+            return
         frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
         frame = cv2.resize(frame, (854, 480))
         frame = cv2.flip(frame, 1)

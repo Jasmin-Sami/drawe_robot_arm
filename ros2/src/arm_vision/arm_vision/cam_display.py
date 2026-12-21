@@ -30,15 +30,15 @@ class VisionViewer(Node):
         cv2.waitKey(1)
 
     def raw_cb(self, msg: Image):
-        if self.state not in ('HAND_JOG', 'FACE_ID'):
+        if self.state not in ('HAND CONTROL', 'FACE ID'):
             self.show(msg)
 
     def hand_cb(self, msg: Image):
-        if self.state == 'HAND_JOG':
+        if self.state == 'HAND CONTROL':
             self.show(msg)
 
     def face_cb(self, msg: Image):
-        if self.state == 'FACE_ID':
+        if self.state == 'FACE ID':
             self.show(msg)
 
 

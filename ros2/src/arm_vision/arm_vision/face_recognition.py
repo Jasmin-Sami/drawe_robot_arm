@@ -27,6 +27,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
+from std_msgs.msg import Bool
 from ament_index_python.packages import get_package_share_directory
 
 
@@ -126,7 +127,13 @@ class FaceIdNode(Node):
 
         self.pub_names = self.create_publisher(
             String,
-            "face_id/names",
+            "/face_id/names",
+            10
+        )
+        
+        self.face_detected_pub = self.create_publisher(
+            Bool,
+            "/face_id/face_detected",
             10
         )
 
@@ -152,6 +159,18 @@ class FaceIdNode(Node):
         self.get_logger().info(
             "Letter publisher ready: /face_id/letter"
         )
+        
+        # State subscriber & variable
+        self.state_subscription = self.create_subscription(String, '/task/state', self.task_change_callback, 10)
+        self.state = None
+        
+        
+    # --------------------------------------------------
+    # Change status
+    # --------------------------------------------------
+    
+    def task_change_callback(self, msg):
+        self.state = msg.data   # Get status from task coordinator
 
     # --------------------------------------------------
     # Face detection
@@ -295,6 +314,9 @@ class FaceIdNode(Node):
         self.get_logger().info(
             f"Recognized: {name} | Published letter: {letter}"
         )
+        
+        face_detected = Bool()
+        self.face_detected_pub.publish(Bool(data=True))
 
         self.last_sent_name = name
 
@@ -303,7 +325,10 @@ class FaceIdNode(Node):
     # --------------------------------------------------
 
     def on_image(self, msg: Image):
-
+        # Work only if current state is FACE ID
+        if not self.state == 'FACE ID':
+            return
+        
         self.frame_i += 1
 
         if self.frame_i % self.every:
@@ -419,7 +444,6 @@ class FaceIdNode(Node):
             )
 
             cv2.waitKey(1)
-
 
 # --------------------------------------------------
 # Main

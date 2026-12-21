@@ -24,7 +24,7 @@ from rclpy.action import ActionClient
 from sensor_msgs.msg import JointState
 
 # Messages used by Computer Vision
-from std_msgs.msg import String, Float64
+from std_msgs.msg import String, Float64, Bool
 
 # Robot poses and positions
 from geometry_msgs.msg import Pose, PoseStamped, Point
@@ -243,6 +243,12 @@ class TrajectoryDrawer(Node):
             '/tcp_path',
             10
         )
+        
+        self.drawing_complete_pub = self.create_publisher(
+            Bool,
+            '/drawer/drawing_complete',
+            10
+        )
 
         # True while the trajectory is being executed.
         self.path_tracking_active = False
@@ -278,6 +284,13 @@ class TrajectoryDrawer(Node):
             0.033,
             self.track_tcp_path
         )
+        
+        # State subscriber & variable
+        self.state_subscription = self.create_subscription(String, '/task/state', self.task_change_callback, 10)
+        self.state = None
+        
+    def task_change_callback(self, msg):
+        self.state = msg.data   # Get status from task coordinator
 
     # ======================================================
     # COMPUTER VISION CALLBACKS
@@ -290,6 +303,8 @@ class TrajectoryDrawer(Node):
         The received letter is checked and then added to the
         command queue so the main loop can process it.
         """
+        if self.state != 'DRAWING':
+            return
 
         letter = msg.data.strip().upper()
 
@@ -306,7 +321,7 @@ class TrajectoryDrawer(Node):
         self.command_queue.put(('vision', letter))
 
         self.get_logger().info(
-            f'CV letter received and queued: {letter}'
+            f'Face ID received and queued: {letter}'
         )
 
     def paper_z_callback(self, msg):
@@ -1175,7 +1190,7 @@ class TrajectoryDrawer(Node):
 
         # Desired initial joint positions in radians
         joint_targets = {
-            'rotating_base_joint': 0.20,
+            'rotating_base_joint': 0.0,
             'shoulder_joint': 0.0,
             'forearm_joint': 1.047197,
             'gripper_joint': 1.57
@@ -1251,7 +1266,6 @@ class TrajectoryDrawer(Node):
             self.get_logger().info(
                 'Movement completed successfully!'
             )
-
             return True
 
         self.get_logger().error(
@@ -1594,6 +1608,14 @@ def main(args=None):
             if source == 'quit':
                 break
 
+            # Ignore both CV and manual commands unless coordinator says DRAWING
+            if node.state != 'DRAWING':
+                node.get_logger().warn(
+                    f'Ignoring {source} letter "{letter}" because state is {node.state}'
+                )
+                input_ready.set()
+                continue
+            
             # Validate the received letter
             if letter not in SUPPORTED_LETTERS:
 
@@ -1621,6 +1643,7 @@ def main(args=None):
             # Drawing command is finished, whether successful or not.
             # Allow the manual input thread to ask for another letter.
             print("\nDrawing finished. Ready for the next letter.")
+            node.drawing_complete_pub.publish(Bool(data=True))
             input_ready.set()
     except KeyboardInterrupt:
 

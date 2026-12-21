@@ -2,11 +2,38 @@
 
 import rclpy                      # Import ROS 2 Python client library
 from rclpy.node import Node       # Import the base Node class
-from std_msgs.msg import String   # Import standard String message type 
+# Import useful message types
+from std_msgs.msg import String   
+from std_msgs.msg import Bool
 
 class TaskCoordinator(Node):  
     def __init__(self):
         super().__init__("task_coordinator")  
+        
+        self.state = 'HAND CONTROL'
+        
+        # Publishers
+        self.task_state_pub = self.create_publisher(String, 'task/state', 10)
+        
+        # Subscribers
+        self.origin_locked_sub = self.create_subscription(Bool, '/hand_controller/origin_locked', self.control_done_callback, 10)
+        self.face_detected_sub  = self.create_subscription(Bool, '/face_id/face_detected', self.face_detection_callback, 10)
+        self.drawing_complete_sub = self.create_subscription(Bool, '/drawer/drawing_complete', self.drawing_complete_callback, 10)
+        
+    def control_done_callback(self):
+        self.state = 'FACE ID'
+        self.get_logger.info("ORIGIN LOCKED: FACIAL IDENTIFICATION ENABLED")
+        self.task_state_pub.publish(self.state)
+    
+    def face_detection_callback(self):
+        self.state = 'DRAWING'
+        self.get_logger.info("FACE IDENTIFIED: DRAWING STARTED")
+        self.task_state_pub.publish(self.state)
+    
+    def drawing_complete_callback(self):
+        self.state = 'HAND CONTROL'
+        self.get_logger.info("DRAWING COMPLETE: CONTROL RE-ENABLED")
+        self.task_state_pub.publish(self.state)
 
 
 # Main function to run the node
