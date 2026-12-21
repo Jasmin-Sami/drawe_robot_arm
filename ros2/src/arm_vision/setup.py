@@ -33,7 +33,8 @@ setup(
             "hand_controller = arm_vision.hand_controller:main",
             "jog_bridge = arm_vision.jog_bridge:main", 
             "serial_bridge = arm_vision.serial_bridge:main",
-            "face_recognition = arm_vision.face_recognition:main"
+            "face_recognition = arm_vision.face_recognition:main",
+            "cam_display = arm_vision.cam_display:main",
         ],
     },
 )
