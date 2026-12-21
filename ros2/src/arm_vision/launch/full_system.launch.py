@@ -74,10 +74,10 @@ def generate_launch_description():
         parameters=[{'show': False}],  # Use VisionViewer for the shared window
     )
 
-    vision_viewer_node = Node(
+    cam_display = Node(
         package='arm_vision',
-        executable='vision_viewer',
-        name='vision_viewer',
+        executable='cam_display',
+        name='cam_display',
         output='screen',
     )
 
@@ -121,7 +121,7 @@ def generate_launch_description():
             actions=[
                 hand_controller_node,
                 face_id_node,
-                vision_viewer_node,
+                cam_display,
                 trajectory_drawer_node,
             ],
         ),
