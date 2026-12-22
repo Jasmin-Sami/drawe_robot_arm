@@ -970,7 +970,7 @@ class TrajectoryDrawer(Node):
 
             elif action_type == 'PEN_UP':
 
-                target_points((
+                target_points.append((
                     current_xy[0],
                     current_xy[1],
                     lift_z
