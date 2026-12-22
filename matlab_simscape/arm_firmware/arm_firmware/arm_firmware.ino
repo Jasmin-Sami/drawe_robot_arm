@@ -1,32 +1,36 @@
-#include <Servo.h>
+#include <Wire.h>
+#include <Adafruit_PWMServoDriver.h>
 
-const int NUM = 5;
-const int PINS[NUM] = {3, 5, 6, 9, 10};      // base, shoulder, forearm, wrist, gripper (PWM pins)
+const bool DEBUG_ECHO = true;   // false for real drawing runs
 
-// safe servo range (deg): set to your real mechanical limits
-const float MIN_DEG[NUM] = {0,  10,  10,  10,  20};
+Adafruit_PWMServoDriver pca(0x40);
+const int NUM = 5;              // base, shoulder, forearm, wrist, gripper
+const float MIN_DEG[NUM] = {0, 10, 10, 0, 20};
 const float MAX_DEG[NUM] = {180, 170, 170, 170, 160};
-
-// start pose: = [offs(1:4) servoOpen] from robot_calib.m
-const float HOME[NUM] = {90, 90, 90, 90, 110};
-
-const float MAX_STEP = 3.0;                  // max deg change per command
-
-Servo servos[NUM];
+const float HOME[NUM]    = {90, 70, 90, 0, 110};   // matches robot_calib.m
+const float MAX_STEP = 3.0;
 float current[NUM];
 
 void writeServo(int i, float deg) {
-  deg = constrain(deg, MIN_DEG[i], MAX_DEG[i]);
-  servos[i].writeMicroseconds(500 + deg * (2000.0 / 180.0));
+  pca.writeMicroseconds(i, (uint16_t)(500 + deg * 2000.0 / 180.0));
 }
 
 void setup() {
   Serial.begin(115200);
+  Wire.begin();
+#if defined(WIRE_HAS_TIMEOUT)
+  Wire.setWireTimeout(3000, true);
+#endif
+  Wire.beginTransmission(0x40);
+  if (Wire.endTransmission() != 0) Serial.println("D:PCA9685 NOT FOUND");
+  pca.begin();
+  pca.setOscillatorFrequency(27000000);
+  pca.setPWMFreq(50);
+  delay(10);
   for (int i = 0; i < NUM; i++) {
     current[i] = HOME[i];
-    servos[i].attach(PINS[i]);
-    writeServo(i, HOME[i]);
-    delay(300);                              // start servos one at a time
+    writeServo(i, current[i]);
+    delay(300);
   }
   Serial.println("READY");
 }
@@ -37,6 +41,7 @@ void loop() {
   char buf[80];
   int n = Serial.readBytesUntil('\n', buf, sizeof(buf) - 1);
   buf[n] = 0;
+  if (DEBUG_ECHO) { Serial.print("D:got "); Serial.println(buf); }
 
   float v[NUM];
   int count = 0;
@@ -46,11 +51,21 @@ void loop() {
 
   for (int i = 0; i < NUM; i++) {
     float target = constrain(v[i], MIN_DEG[i], MAX_DEG[i]);
-    float d = target - current[i];
-    if (d >  MAX_STEP) d =  MAX_STEP;
-    if (d < -MAX_STEP) d = -MAX_STEP;
-    current[i] += d;
+    current[i] += constrain(target - current[i], -MAX_STEP, MAX_STEP);
     writeServo(i, current[i]);
+    }
+
+  if (DEBUG_ECHO) {
+    Serial.print("D:out");
+    for (int i = 0; i < NUM; i++) {
+      Serial.print(i == 0 ? " " : ",");
+      Serial.print(current[i], 1);                            // degrees
+      Serial.print('(');
+      Serial.print((uint16_t)(500 + current[i] * 2000.0 / 180.0));  // microseconds
+      Serial.print("us)");
+    }
+    Serial.println();
   }
+
   Serial.println("K");
 }
