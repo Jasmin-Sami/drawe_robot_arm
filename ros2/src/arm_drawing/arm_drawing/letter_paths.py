@@ -39,7 +39,7 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
         radius_x = width / 2.0
         radius_y = height / 2.0
 
-        number_of_points = 20
+        number_of_points = 40
 
         for i in range(number_of_points + 1):
             angle = 2.0 * math.pi * i / number_of_points
@@ -103,7 +103,7 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
 
         # Elliptical arc: starts at the stem, goes under the letter and
         # ends going up on the left side (200 degrees of rotation).
-        number_of_points = 20
+        number_of_points = 40
         sweep = math.radians(200)
 
         for i in range(1, number_of_points + 1):
