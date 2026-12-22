@@ -76,7 +76,8 @@ LETTER_HEIGHT_MM = 40.0
 # TCP height when the pen touches the paper.
 # This value is measured relative to base_link, in meters.
 # It is a default value until a new value arrives from Computer Vision.
-PAPER_Z_M = 0.05
+PAPER_Z_M = -0.0263
+
 
 # Letters supported by the drawing system
 SUPPORTED_LETTERS = ['M', 'J', 'O', 'A', 'K']
@@ -969,7 +970,7 @@ class TrajectoryDrawer(Node):
 
             elif action_type == 'PEN_UP':
 
-                target_points.append((
+                target_points((
                     current_xy[0],
                     current_xy[1],
                     lift_z
@@ -987,7 +988,7 @@ class TrajectoryDrawer(Node):
 
             # Tune these two constants small and work upward
             RADIAL_SCALE = 0.1      # boosts reach slightly as arm extends/swings out
-            BASE_Y_LAG_BOOST = 0.05   # compensates base backlash pushing sideways (+Y)
+            BASE_Y_LAG_BOOST = 0.1   # compensates base backlash pushing sideways (+Y)
             Z_TILT_SLOPE = -0.25      # Cmpensates for Z drift
 
             start_r = (start_x**2 + start_y**2) ** 0.5
