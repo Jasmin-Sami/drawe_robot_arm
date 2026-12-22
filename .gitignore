@@ -26,6 +26,14 @@ log/
 ros2/build/
 ros2/install/
 ros2/log/
+**/build/
+**/install/
+**/log/
+latest
+latest_build
+latest_install
+latest_test
+latest_list
 
 # Colcon & CMake artifacts
 COLCON_IGNORE
@@ -36,6 +44,8 @@ Makefile
 *.cmake
 !CMakeLists.txt
 compile_commands.json
+.colcon_install_layout
+colcon_defaults.yaml
 
 # ==========================================
 # Gazebo (Harmonic / Classic) & Simulation
@@ -63,13 +73,29 @@ state.sdf
 *.a
 *.exe
 
-# Python bytecode & virtual environments
+# Python bytecode, testing & virtual environments
 __pycache__/
 *.py[cod]
 *$py.class
 *.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 .venv/
 venv/
+env/
+
+# ==========================================
+# Vision / ML Models & Local Data
+# ==========================================
+# Downloaded model weights (remove if you want to commit them)
+# *.onnx
+# *.pt
+# *.pth
+# *.weights
 
 # ==========================================
 # IDEs & OS Files

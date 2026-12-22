@@ -10,6 +10,9 @@ def generate_launch_description():
     ).to_moveit_configs()
 
     return LaunchDescription([
-        SetParameter(name="use_sim_time", value=True),
+        SetParameter(name="use_sim_time", value=False),
+        SetParameter(name="trajectory_execution.allowed_execution_duration_scaling", value=2.0),
+        SetParameter(name="trajectory_execution.allowed_goal_duration_margin", value=2.0),
+        SetParameter(name="trajectory_execution.execution_duration_monitoring", value=False),
         generate_move_group_launch(moveit_config),
     ])

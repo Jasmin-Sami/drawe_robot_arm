@@ -46,6 +46,10 @@
   <exec_depend>ament_index_python</exec_depend>
 
 
+  <exec_depend>arm_drawing</exec_depend>
+
+  <exec_depend>arm_vision</exec_depend>
+
   <export>
       <build_type>ament_cmake</build_type>
   </export>
