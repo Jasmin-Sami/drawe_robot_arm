@@ -26,6 +26,7 @@ setup(
         'console_scripts': [
             "task_coordinator = arm_drawing.task_coordinator:main",
             "trajectory_drawer = arm_drawing.trajectory_drawer:main",
+            "state_selector = arm_drawing.state_selector:main",
         ],
     },
 )

@@ -116,7 +116,7 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
     else:
         raise ValueError(f"Unsupported letter: {letter}")
 
-        return [top_stroke, points]
+    return [top_stroke, points]
 
 def build_execution_sequence(strokes):
     """

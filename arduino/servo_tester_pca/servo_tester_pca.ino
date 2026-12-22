@@ -2,10 +2,10 @@
 #include <Adafruit_PWMServoDriver.h>
 
 Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver(0x40);
-const uint8_t SERVO_CH = 0;  // rotating_base_joint
+const uint8_t SERVO_CH = 4;  // rotating_base_joint
 
 const int MIN_US = 500;      // your measured lower limit
-const int MAX_US = 2500;     // your measured upper limit
+const int MAX_US = 2500;     // your measured upper limit0p00000000000000000000298888888888888
 const int STEP_US = 5;       // microseconds per step (smaller = smoother)
 const int STEP_DELAY_MS = 10; // ms between steps (higher = slower)
 

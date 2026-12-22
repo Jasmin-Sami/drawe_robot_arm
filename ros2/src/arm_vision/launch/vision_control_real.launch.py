@@ -20,17 +20,17 @@ def generate_launch_description():
     )
 
     # 2. Serial bridge (handles /dev/ttyACM0 + /joint_states + action/traj interfaces)
-    serial_bridge = Node(
-        package="arm_vision",
-        executable="serial_bridge",
-        name="serial_bridge",
-        output="screen",
-        parameters=[{
-            "use_sim_time": False,
-            "port": "/dev/ttyACM0",
-            "baudrate": 115200,
-        }],
-    )
+    # serial_bridge = Node(
+    #     package="arm_vision",
+    #     executable="serial_bridge",
+    #     name="serial_bridge",
+    #     output="screen",
+    #     parameters=[{
+    #         "use_sim_time": False,
+    #         "port": "/dev/ttyACM0",
+    #         "baudrate": 115200,
+    #     }],
+    # )
 
     # 3. Webcam
     usb_cam_node = Node(
@@ -94,11 +94,19 @@ def generate_launch_description():
         parameters=[{"use_sim_time": False}],
     )
 
-    # 6. Task coordinator (delayed 5s so all subscribers are listening before first state publish)
+    # 6. Task coordinator & manual state selector UI (delayed 5s so all subscribers are listening)
     task_coordinator = Node(
         package="arm_drawing",
         executable="task_coordinator",
         name="task_coordinator",
+        output="screen",
+        parameters=[{"use_sim_time": False}],
+    )
+
+    state_selector = Node(
+        package="arm_drawing",
+        executable="state_selector",
+        name="state_selector",
         output="screen",
         parameters=[{"use_sim_time": False}],
     )
@@ -116,13 +124,16 @@ def generate_launch_description():
 
     delayed_coordinator = TimerAction(
         period=5.0,
-        actions=[task_coordinator],
+        actions=[
+            task_coordinator,
+            state_selector,
+        ],
     )
 
     return LaunchDescription([
         SetParameter(name="use_sim_time", value=False),
         moveit_launch,
-        serial_bridge,
+        # serial_bridge,
         usb_cam_node,
         delayed_vision,
         delayed_coordinator,

@@ -27,7 +27,7 @@ from sensor_msgs.msg import JointState
 from std_msgs.msg import String, Float64, Bool
 
 # Robot poses and positions
-from geometry_msgs.msg import Pose, Point
+from geometry_msgs.msg import Pose, PoseStamped, Point
 
 # MoveIt actions
 from moveit_msgs.action import MoveGroup, ExecuteTrajectory
@@ -36,11 +36,21 @@ from moveit_msgs.action import MoveGroup, ExecuteTrajectory
 from moveit_msgs.msg import (
     Constraints,
     JointConstraint,
+    RobotState,
     RobotTrajectory
 )
 
 # MoveIt service for inverse kinematics
-from moveit_msgs.srv import GetCartesianPath
+from moveit_msgs.srv import GetPositionIK
+
+# Joint trajectory messages
+from trajectory_msgs.msg import (
+    JointTrajectory,
+    JointTrajectoryPoint
+)
+
+# ROS duration message
+from builtin_interfaces.msg import Duration
 
 # TF2: gets the actual TCP position from the robot transforms
 from tf2_ros import Buffer, TransformListener
@@ -54,14 +64,14 @@ from arm_drawing.letter_paths import (
     build_execution_sequence
 )
 
-
+import math
 # ======================================================
 # CONFIGURATION
 # ======================================================
 
 # Letter dimensions in millimeters
-LETTER_WIDTH_MM = 60.0
-LETTER_HEIGHT_MM = 80.0
+LETTER_WIDTH_MM = 30.0
+LETTER_HEIGHT_MM = 40.0
 
 # TCP height when the pen touches the paper.
 # This value is measured relative to base_link, in meters.
@@ -77,6 +87,43 @@ APPROACH_STEP_M = 0.005
 # Maximum difference between TCP height and paper height
 # that is accepted as pen-down.
 PEN_DOWN_Z_TOLERANCE_M = 0.002
+
+# Joint limits in radians.
+# The robot is kept slightly inside the actual joint limits.
+JOINT_LIMITS = {
+    'rotating_base_joint': (-1.5708, 1.5708), # Base servo turned out to be 180 deg servo (I tried it) ☹️
+    'shoulder_joint': (-1.5708, 1.5708),
+    'forearm_joint': (-1.5708, 1.5708),
+    'gripper_joint': (-1.5708, 1.5708)
+}
+
+# Small safety margin from joint limits
+JOINT_LIMIT_MARGIN = 0.001
+
+
+# ======================================================
+# JOINT LIMIT HELPER
+# ======================================================
+
+def keep_inside_limits(joint_name, value):
+    """
+    Keep a joint position inside its allowed limits.
+
+    Args:
+        joint_name: Name of the robot joint.
+        value: Requested joint position in radians.
+
+    Returns:
+        A safe joint position slightly inside the limits.
+    """
+
+    lower, upper = JOINT_LIMITS[joint_name]
+
+    return min(
+        max(value, lower + JOINT_LIMIT_MARGIN),
+        upper - JOINT_LIMIT_MARGIN
+    )
+
 
 # ======================================================
 # MAIN DRAWING NODE
@@ -167,9 +214,9 @@ class TrajectoryDrawer(Node):
 
         # MoveIt calculates the joint positions required
         # to reach a requested TCP pose.
-        self.cartesian_client = self.create_client(
-            GetCartesianPath,
-            '/compute_cartesian_path'
+        self.ik_client = self.create_client(
+            GetPositionIK,
+            '/compute_ik'
         )
 
         # --------------------------------------------------
@@ -256,8 +303,6 @@ class TrajectoryDrawer(Node):
         The received letter is checked and then added to the
         command queue so the main loop can process it.
         """
-        if self.state != 'DRAWING':
-            return
 
         letter = msg.data.strip().upper()
 
@@ -290,8 +335,7 @@ class TrajectoryDrawer(Node):
         new_z = msg.data
 
         # Reject invalid values
-        if not (0.0 < new_z < float('inf')):
-
+        if not math.isfinite(new_z):
             self.get_logger().warning(
                 f'Invalid paper Z received: {new_z}'
             )
@@ -538,17 +582,139 @@ class TrajectoryDrawer(Node):
         self.current_joint_state = msg
 
     # ======================================================
-    # BUILD CARTESIAN DRAWING TRAJECTORY
+    # INVERSE KINEMATICS
     # ======================================================
 
-    def build_cartesian_trajectory(self, strokes, start_pose):
+    def calculate_ik(self, pose, seed_state):
+        """
+        Ask MoveIt to calculate the joint positions required
+        to reach a requested TCP pose.
+
+        Args:
+            pose: Target TCP pose.
+            seed_state: Initial robot state used by the IK solver.
+
+        Returns:
+            RobotState containing the IK solution,
+            or None if the calculation fails.
+        """
+
+        request = GetPositionIK.Request()
+
+        # MoveIt planning group
+        request.ik_request.group_name = 'arm'
+
+        # The end-effector link whose pose we want to calculate
+        request.ik_request.ik_link_name = 'tcp_link'
+
+        # Target pose and reference frame
+        request.ik_request.pose_stamped = PoseStamped()
+
+        request.ik_request.pose_stamped.header.frame_id = 'base_link'
+
+        request.ik_request.pose_stamped.header.stamp = (
+            self.get_clock().now().to_msg()
+        )
+
+        request.ik_request.pose_stamped.pose = pose
+
+        # Use the previous solution as the next IK starting point
+        request.ik_request.robot_state = seed_state
+
+        # Collision checking is disabled for this IK request
+        request.ik_request.avoid_collisions = False
+
+        # Maximum time allowed for IK calculation
+        request.ik_request.timeout = Duration(
+            sec=1,
+            nanosec=0
+        )
+
+        # Send the IK request
+        future = self.ik_client.call_async(request)
+
+        rclpy.spin_until_future_complete(self, future)
+
+        response = future.result()
+
+        if response is None:
+
+            self.get_logger().error(
+                'IK service call failed.'
+            )
+
+            return None
+
+        # MoveIt error code 1 means success
+        if response.error_code.val != 1:
+
+            self.get_logger().error(
+                f'IK failed with error code: '
+                f'{response.error_code.val}'
+            )
+
+            return None
+
+        return response.solution
+
+    # ======================================================
+    # INTERPOLATION
+    # ======================================================
+
+    def interpolate_points(self, start, end, max_distance=1.0):
+        """
+        Generate intermediate points between two letter coordinates.
+
+        This makes the drawing path smoother by preventing
+        large jumps between consecutive drawing points.
+
+        Args:
+            start: Starting (x, y) coordinate in millimeters.
+            end: Ending (x, y) coordinate in millimeters.
+            max_distance: Maximum spacing between points in mm.
+
+        Returns:
+            List of intermediate (x, y) points.
+        """
+
+        dx = end[0] - start[0]
+        dy = end[1] - start[1]
+
+        distance = (dx**2 + dy**2)**0.5
+
+        # Calculate the number of interpolation steps
+        number_of_steps = max(
+            1,
+            int(distance / max_distance) + 1
+        )
+
+        points = []
+
+        for i in range(1, number_of_steps + 1):
+
+            ratio = i / number_of_steps
+
+            x = start[0] + dx * ratio
+            y = start[1] + dy * ratio
+
+            points.append((x, y))
+
+        return points
+
+    # ======================================================
+    # BUILD IK-BASED DRAWING TRAJECTORY
+    # ======================================================
+
+    def build_ik_trajectory(self, strokes, start_pose):
         """
         Convert the requested letter strokes into a joint trajectory.
 
         The function:
         1. Reads the current robot state.
-        2. Generates approach, move, pen-down, draw and pen-up actions as Pose waypoints.
-        3. Calls /compute_cartesian_path once to build the joint trajectory.
+        2. Creates an initial trajectory point.
+        3. Generates approach, move, pen-down, draw and pen-up actions.
+        4. Calculates IK for every target point.
+        5. Builds the final joint trajectory.
 
         Args:
             strokes: Letter strokes generated by letter_paths.py.
@@ -559,14 +725,14 @@ class TrajectoryDrawer(Node):
         """
 
         self.get_logger().info(
-            'Building drawing trajectory using /compute_cartesian_path...'
+            'Building drawing trajectory using sequential IK...'
         )
 
-        # Make sure the Cartesian path service is available
-        if not self.cartesian_client.wait_for_service(timeout_sec=10.0):
+        # Make sure the IK service is available
+        if not self.ik_client.wait_for_service(timeout_sec=10.0):
 
             self.get_logger().error(
-                'Cartesian service /compute_cartesian_path is not available!'
+                'IK service /compute_ik is not available!'
             )
 
             return None
@@ -592,8 +758,14 @@ class TrajectoryDrawer(Node):
         self.get_logger().info(
             f'Paper height (TCP z): {draw_z * 1000.0:.1f} mm'
         )
-        
-        
+
+        # Joint order expected by arm_controller
+        joint_names = [
+            'rotating_base_joint',
+            'shoulder_joint',
+            'forearm_joint',
+            'gripper_joint'
+        ]
 
         # --------------------------------------------------
         # WAIT FOR CURRENT JOINT STATES
@@ -621,15 +793,68 @@ class TrajectoryDrawer(Node):
                     )
 
                     return None
-                
-        # Cartesian pose waypoints building
-        waypoints = []
 
         # Save the latest actual robot state
         current_joint_state = self.current_joint_state
 
+        # Create a MoveIt RobotState for IK
+        seed_state = RobotState()
+
+        seed_state.joint_state = current_joint_state
+        seed_state.is_diff = False
+
+        # Convert joint state message into a dictionary
+        current_positions = dict(
+            zip(
+                current_joint_state.name,
+                current_joint_state.position
+            )
+        )
+
+        # Make sure all required arm joints are available
+        if not all(
+            name in current_positions
+            for name in joint_names
+        ):
+
+            self.get_logger().error(
+                'Current joint states are missing arm joints.'
+            )
+
+            return None
+
+        # --------------------------------------------------
+        # CREATE JOINT TRAJECTORY
+        # --------------------------------------------------
+
+        trajectory = JointTrajectory()
+
+        trajectory.joint_names = joint_names
+
+        # First point is the robot's actual current position
+        initial_point = JointTrajectoryPoint()
+
+        initial_point.positions = [
+            current_positions[name]
+            for name in joint_names
+        ]
+
+        initial_point.time_from_start = Duration(
+            sec=0,
+            nanosec=0
+        )
+
+        trajectory.points.append(initial_point)
+
         # Letter coordinates start at the origin
         current_xy = (0.0, 0.0)
+
+        # Time assigned to trajectory points
+        elapsed_time = 0.0
+
+        # Store the latest successful IK solution.
+        # This helps diagnose the point where IK fails.
+        last_good_positions = None
 
         # Convert the letter strokes into ordered actions.
         # These actions include moving to a stroke, lowering the pen,
@@ -669,6 +894,8 @@ class TrajectoryDrawer(Node):
 
             action_type = action['action']
 
+            target_points = []
+
             # ----------------------------------------------
             # APPROACH
             # ----------------------------------------------
@@ -678,12 +905,11 @@ class TrajectoryDrawer(Node):
                 # Move vertically above the paper
                 for approach_z in action['heights']:
 
-                    p = Pose()
-                    p.position.x = start_x
-                    p.position.y = start_y
-                    p.position.z = approach_z
-                    p.orientation = orientation
-                    waypoints.append(p)
+                    target_points.append((
+                        0.0,
+                        0.0,
+                        approach_z
+                    ))
 
             # ----------------------------------------------
             # MOVE TO START OF A STROKE
@@ -693,24 +919,23 @@ class TrajectoryDrawer(Node):
 
                 current_xy = action['point']
 
-                p = Pose()
-                p.position.x = start_x - current_xy[1] / 1000.0
-                p.position.y = start_y + current_xy[0] / 1000.0
-                p.position.z = lift_z
-                p.orientation = orientation
-                waypoints.append(p)
+                target_points.append((
+                    current_xy[0],
+                    current_xy[1],
+                    lift_z
+                ))
 
             # ----------------------------------------------
             # LOWER THE PEN
             # ----------------------------------------------
 
             elif action_type == 'PEN_DOWN':
-                p = Pose()
-                p.position.x = start_x - current_xy[1] / 1000.0
-                p.position.y = start_y + current_xy[0] / 1000.0
-                p.position.z = draw_z
-                p.orientation = orientation
-                waypoints.append(p)
+
+                target_points.append((
+                    current_xy[0],
+                    current_xy[1],
+                    draw_z
+                ))
 
             # ----------------------------------------------
             # DRAW THE STROKE
@@ -718,15 +943,25 @@ class TrajectoryDrawer(Node):
 
             elif action_type == 'DRAW':
 
-                for x_mm, y_mm in action['points']:
-                    p = Pose()
-                    p.position.x = start_x - y_mm / 1000.0
-                    p.position.y = start_y + x_mm / 1000.0
-                    p.position.z = draw_z
-                    p.orientation = orientation
-                    waypoints.append(p)
-                    self.planned_targets.append((p.position.x, p.position.y, p.position.z))
-                    current_xy = (x_mm, y_mm)
+                for point in action['points']:
+
+                    # Add intermediate points for smoother motion
+                    dense_points = self.interpolate_points(
+                        current_xy,
+                        point,
+                        max_distance=2.5
+                    )
+
+                    # Every point in this action is at paper height
+                    for x_mm, y_mm in dense_points:
+
+                        target_points.append((
+                            x_mm,
+                            y_mm,
+                            draw_z
+                        ))
+
+                    current_xy = point
 
             # ----------------------------------------------
             # LIFT THE PEN
@@ -734,12 +969,11 @@ class TrajectoryDrawer(Node):
 
             elif action_type == 'PEN_UP':
 
-                p = Pose()
-                p.position.x = start_x - current_xy[1] / 1000.0
-                p.position.y = start_y + current_xy[0] / 1000.0
-                p.position.z = lift_z
-                p.orientation = orientation
-                waypoints.append(p)
+                target_points.append((
+                    current_xy[0],
+                    current_xy[1],
+                    lift_z
+                ))
 
             # Log the action currently being processed
             self.get_logger().info(
@@ -747,37 +981,171 @@ class TrajectoryDrawer(Node):
                 f'{len(actions)}: {action_type}'
             )
 
-        # --------------------------------------------------
-        # CALL /compute_cartesian_path
-        # --------------------------------------------------
+            # --------------------------------------------------
+            # CALCULATE IK FOR EVERY TARGET POINT
+            # --------------------------------------------------
 
-        req = GetCartesianPath.Request()
-        req.header.frame_id = 'base_link'
-        req.header.stamp = self.get_clock().now().to_msg()
-        req.start_state.joint_state = current_joint_state
-        req.group_name = 'arm'
-        req.link_name = 'tcp_link'
-        req.waypoints = waypoints
-        req.max_step = 0.005
-        req.jump_threshold = 0.0
-        req.avoid_collisions = False
+            # Tune these two constants small and work upward
+            RADIAL_SCALE = 0.06       # boosts reach slightly as arm extends/swings out
+            BASE_Y_LAG_BOOST = 0.05   # compensates base backlash pushing sideways (+Y)
+            Z_TILT_SLOPE = -0.25      # Cmpensates for Z drift
 
-        self.get_logger().info(
-            f'Requesting Cartesian path for {len(waypoints)} waypoints...'
-        )
+            start_r = (start_x**2 + start_y**2) ** 0.5
+            
+            for x_mm, y_mm, target_z in target_points:
 
-        future = self.cartesian_client.call_async(req)
-        rclpy.spin_until_future_complete(self, future)
-        res = future.result()
+                target_pose = Pose()
 
-        if res is None or res.error_code.val != 1:
-            code = res.error_code.val if res else 'None'
-            self.get_logger().error(
-                f'Cartesian path failed (error_code={code})'
-            )
-            return None
+                # Raw base-frame target before compensation
+                raw_x = start_x - y_mm / 1000.0
+                raw_y = start_y + x_mm / 1000.0
 
-        trajectory = res.solution.joint_trajectory
+                # Extra radial distance compared to the start pose
+                raw_r = (raw_x**2 + raw_y**2) ** 0.5
+                delta_r = max(0.0, raw_r - start_r)
+                
+                # Compensate outward reach + sideways base lag
+                target_x = raw_x - delta_r * RADIAL_SCALE
+                target_y = raw_y + (x_mm / 1000.0) * BASE_Y_LAG_BOOST
+
+                # Change in outward reach relative to start_x
+                delta_r = abs(target_x) - abs(start_x)
+                target_z_comp = target_z + (delta_r * Z_TILT_SLOPE)
+
+                # Map letter coordinates to the robot base frame.
+                # Letter vertical direction maps to negative X.
+                # Letter horizontal direction maps to positive Y.
+                target_pose.position.x = target_x
+                target_pose.position.y = target_y
+                target_pose.position.z = target_z_comp
+
+                # Keep the same orientation as the initial TCP pose
+                target_pose.orientation = orientation
+
+                # Calculate the joint positions for this TCP pose
+                solution = self.calculate_ik(
+                    target_pose,
+                    seed_state
+                )
+
+                # Stop if IK cannot reach the target
+                if solution is None:
+
+                    self.get_logger().error(
+                        f'IK FAILED during action: {action_type}'
+                    )
+
+                    self.get_logger().error(
+                        f'Letter coordinates: '
+                        f'x={x_mm:.2f} mm, '
+                        f'y={y_mm:.2f} mm'
+                    )
+
+                    self.get_logger().error(
+                        f'Base target position: '
+                        f'x={target_pose.position.x:.4f}, '
+                        f'y={target_pose.position.y:.4f}, '
+                        f'z={target_pose.position.z:.4f}'
+                    )
+
+                    self.get_logger().error(
+                        'IK returned no solution for this target.'
+                    )
+
+                    # Print the last successful joint solution
+                    if last_good_positions is not None:
+
+                        self.get_logger().error(
+                            'Last successful joint values (rad): '
+                            + ', '.join(
+                                f'{name}={value:.4f}'
+                                for name, value in zip(
+                                    joint_names,
+                                    last_good_positions
+                                )
+                            )
+                        )
+
+                    return None
+
+                # Convert the IK result to a dictionary
+                joint_state = solution.joint_state
+
+                positions_by_name = dict(
+                    zip(
+                        joint_state.name,
+                        joint_state.position
+                    )
+                )
+
+                # Verify that all required joints are included
+                if not all(
+                    name in positions_by_name
+                    for name in joint_names
+                ):
+
+                    self.get_logger().error(
+                        'IK solution is missing one or more arm joints.'
+                    )
+
+                    return None
+
+                # Create a new trajectory point
+                trajectory_point = JointTrajectoryPoint()
+
+                # Apply joint limits before storing the solution
+                trajectory_point.positions = [
+                    keep_inside_limits(name, positions_by_name[name])
+                    for name in joint_names
+                ]
+
+                # Assign time to this trajectory point
+                elapsed_time += 0.15
+
+                trajectory_point.time_from_start = Duration(
+                    sec=int(elapsed_time),
+                    nanosec=int(
+                        (elapsed_time % 1.0) * 1_000_000_000
+                    )
+                )
+
+                # Add the point to the final trajectory
+                trajectory.points.append(trajectory_point)
+
+                # Save the TCP target only for actual drawing points.
+                # These targets are later used to calculate shape error.
+                if action_type == 'DRAW':
+
+                    self.planned_targets.append((
+                        target_pose.position.x,
+                        target_pose.position.y,
+                        target_pose.position.z
+                    ))
+
+                # Save this solution for diagnostics and as the next seed
+                last_good_positions = trajectory_point.positions
+
+                # Print selected joint positions for debugging
+                if (
+                    action_type != 'DRAW'
+                    or len(trajectory.points) % 10 == 0
+                ):
+
+                    self.get_logger().info(
+                        f'[{action_type}] '
+                        f'x={x_mm:.1f} y={y_mm:.1f} mm -> '
+                        + ', '.join(
+                            f'{name}={value:.3f}'
+                            for name, value in zip(
+                                joint_names,
+                                trajectory_point.positions
+                            )
+                        )
+                    )
+
+                # Use the current IK solution as the seed
+                # for the next IK calculation.
+                seed_state = solution
 
         # --------------------------------------------------
         # CHECK THE GENERATED TRAJECTORY
@@ -792,20 +1160,12 @@ class TrajectoryDrawer(Node):
             return None
 
         self.get_logger().info(
-            f'Cartesian path solved: {res.fraction * 100.0:.1f}% of path '
-            f'({len(trajectory.points)} points).'
+            f'IK trajectory generated successfully: '
+            f'{len(trajectory.points)} points.'
         )
 
-        if res.fraction < 0.95:
-
-            self.get_logger().error(
-                f'Incomplete Cartesian path ({res.fraction * 100.0:.1f}%). '
-                'Cancelling draw.'
-            )
-
-            return None
-
         return trajectory
+
     # ======================================================
     # MOVE ARM TO INITIAL POSITION
     # ======================================================
@@ -1033,9 +1393,9 @@ class TrajectoryDrawer(Node):
         # GENERATE THE COMPLETE TRAJECTORY
         # --------------------------------------------------
 
-        # Calculate all cartesian trajectory points before starting execution.
-        # If cartesian trajectory generation fails, the incomplete trajectory is not executed.
-        trajectory = self.build_cartesian_trajectory(
+        # Calculate all IK points before starting execution.
+        # If IK fails, the incomplete trajectory is not executed.
+        trajectory = self.build_ik_trajectory(
             strokes,
             start_pose
         )
@@ -1247,6 +1607,8 @@ def main(args=None):
                 timeout_sec=0.1
             )
 
+            if node.state != 'DRAWING':
+                continue
             # Check whether a manual or CV command is available
             try:
 
