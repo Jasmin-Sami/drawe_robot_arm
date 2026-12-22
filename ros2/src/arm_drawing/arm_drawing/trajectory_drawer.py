@@ -986,7 +986,7 @@ class TrajectoryDrawer(Node):
             # --------------------------------------------------
 
             # Tune these two constants small and work upward
-            RADIAL_SCALE = 0.06       # boosts reach slightly as arm extends/swings out
+            RADIAL_SCALE = 0.1      # boosts reach slightly as arm extends/swings out
             BASE_Y_LAG_BOOST = 0.05   # compensates base backlash pushing sideways (+Y)
             Z_TILT_SLOPE = -0.25      # Cmpensates for Z drift
 

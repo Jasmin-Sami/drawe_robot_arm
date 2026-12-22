@@ -1,62 +1,82 @@
 #!/usr/bin/env python3
 
-# Necessary imports
 import math
 import rclpy
 from rclpy.node import Node
 
-# Required message types
 from std_msgs.msg import Bool, Float64, String
-from geometry_msgs.msg import TwistStamped
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import Image, JointState
+from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+from builtin_interfaces.msg import Duration
 
-# Computer vision libraries
 from cv_bridge import CvBridge
 import cv2
 import mediapipe as mp
 
-# TF2 libraries for coordinate transformations
 from tf2_ros import Buffer, TransformListener, TransformException
+
+
+# Update this if your serial_bridge listens on another joint command topic
+JOINT_CMD_TOPIC = '/arm_controller/joint_trajectory'
+
+JOINT_NAMES = [
+    'rotating_base_joint',  # 1 finger
+    'shoulder_joint',       # 2 fingers
+    'forearm_joint',        # 3 fingers
+    'gripper_joint',        # 4 fingers
+]
+
+JOINT_LIMITS = {
+    'rotating_base_joint': (-1.5708, 1.5708),
+    'shoulder_joint': (-1.5708, 1.5708),
+    'forearm_joint': (-1.5708, 1.5708),
+    'gripper_joint': (-1.5708, 1.5708),
+}
 
 
 class HandController(Node):
     def __init__(self):
         super().__init__("hand_controller")
 
-        # Initialize TF2 buffer and listener
+        # TF2 (kept for displaying TCP telemetry and publishing paper_z)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
-
-        # Define frames
         self.base_frame = "base_link"
         self.tcp_frame = "tcp_link"
 
-        # Status variables
+        # Current joint positions from /joint_states
+        self.current_joints = {name: 0.0 for name in JOINT_NAMES}
+        self.target_joints = {name: 0.0 for name in JOINT_NAMES}
+        self.has_joint_state = False
+
+        # Mode & status variables
         self.current_status = "WAITING FOR PEN..."
         self.gripper_control_enabled = True
-        self.position_control_enabled = False
+        self.joint_control_enabled = False
+        self.control_paused = False
         self.origin_locked = False
+
         self.tcp_x = 0.0
         self.tcp_y = 0.0
         self.tcp_z = 0.0
+
         self.gripper_open = True
         self.pinch_threshold = 0.05
         self.was_pinching = False
-        self.origin_xyz = None
+
         self.lock_hold_sec = 2.0
         self.lock_start_time = None
         self.lock_progress = 0.0
+        self.last_cmd_time = self.get_clock().now().nanoseconds * 1e-9
 
-        # Jog command scaling
-        self.max_lin_vel = 0.08
+        # Direct joint velocity scaling (rad/s)
+        self.max_joint_vel = 0.6
         self.smooth_alpha = 0.25
         self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
         self.deadzone = 0.15
 
-        # CvBridge
+        # CvBridge & MediaPipe
         self.bridge = CvBridge()
-
-        # MediaPipe hands
         self.mp_hands = mp.solutions.hands
         self.mp_draw = mp.solutions.drawing_utils
         self.hands = self.mp_hands.Hands(
@@ -67,178 +87,225 @@ class HandController(Node):
         )
 
         # Publishers
-        ## Motion publishers
-        self.jog_publisher = self.create_publisher(TwistStamped, '/jog_cmd', 10)
+        self.joint_pub = self.create_publisher(JointTrajectory, JOINT_CMD_TOPIC, 10)
         self.gripper_publisher = self.create_publisher(Bool, '/gripper_cmd', 10)
-        
-        ## Status publishers
-        self.origin_locked_publisher = self.create_publisher(Bool, '/hand_controller/origin_locked', 10)
+        self.origin_locked_publisher = self.create_publisher(
+            Bool, '/hand_controller/origin_locked', 10
+        )
         self.paper_z_pub = self.create_publisher(Float64, '/hand_controller/paper_z', 10)
-        
-        ## Frame publisher
         self.debug_pub = self.create_publisher(Image, '/hand_controller/debug_image', 10)
 
-        self.get_logger().info("Hand Controller Node has been started!")
-
-        # Camera subscriber
+        # Subscribers
+        self.joint_state_sub = self.create_subscription(
+            JointState, '/joint_states', self.joint_state_callback, 10
+        )
         self.camera_subscription = self.create_subscription(
             Image, '/image_raw', self.image_callback, 10
         )
-        
-        # State subscriber & variable
-        self.state_subscription = self.create_subscription(String, '/task/state', self.task_change_callback, 10)
+        self.state_subscription = self.create_subscription(
+            String, '/task/state', self.task_change_callback, 10
+        )
+
         self.state = None
-        
+        self.get_logger().info("Hand Controller (Direct Joint Control) started!")
+
+    def joint_state_callback(self, msg):
+        positions = dict(zip(msg.name, msg.position))
+        for name in JOINT_NAMES:
+            if name in positions:
+                self.current_joints[name] = positions[name]
+                if not self.has_joint_state:
+                    self.target_joints[name] = positions[name]
+        if all(name in positions for name in JOINT_NAMES):
+            self.has_joint_state = True
+
+    def reset_control_state(self):
+        """Reset mode flags so hand control always works after drawing finishes."""
+        self.gripper_control_enabled = True
+        self.joint_control_enabled = False
+        self.control_paused = False
+        self.origin_locked = False
+        self.lock_start_time = None
+        self.lock_progress = 0.0
+        self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
+        self.current_status = "CONTROLLING GRIPPER..."
+        # Re-sync targets to actual arm position so it never jumps on resume
+        for name in JOINT_NAMES:
+            self.target_joints[name] = self.current_joints[name]
+
     def task_change_callback(self, msg):
-        self.state = msg.data   # Get status from task coordinator
+        new_state = msg.data
+        # Whenever entering HAND CONTROL from another state (e.g., after DRAWING), reset
+        if new_state == 'HAND CONTROL' and self.state != 'HAND CONTROL':
+            self.get_logger().info("Entering HAND CONTROL: resetting control flags.")
+            self.reset_control_state()
+        self.state = new_state
+
+    def update_hold_timer(self, now):
+        if self.lock_start_time is None:
+            self.lock_start_time = now
+        elapsed = now - self.lock_start_time
+        self.lock_progress = min(elapsed / self.lock_hold_sec, 1.0)
+        return self.lock_progress >= 1.0
+
+    def reset_hold_timer(self):
+        self.lock_start_time = None
+        self.lock_progress = 0.0
 
     def image_callback(self, msg):
-        # Work only if current state is FACE ID
-        if not self.state == 'HAND CONTROL':
+        if self.state != 'HAND CONTROL':
             return
+
+        now = self.get_clock().now().nanoseconds * 1e-9
+        dt = max(0.01, min(now - self.last_cmd_time, 0.1))
+        self.last_cmd_time = now
+
         frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
         frame = cv2.flip(frame, 1)
-
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         results = self.hands.process(rgb)
 
-        axis = "STOP"
-        if results.multi_hand_landmarks:
-            for hand_landmarks in results.multi_hand_landmarks:
-                self.mp_draw.draw_landmarks(
-                    frame, hand_landmarks, self.mp_hands.HAND_CONNECTIONS
-                )
+        active_label = "STOP"
+        active_vel = 0.0
 
+        if results.multi_hand_landmarks:
+            hand_landmarks = results.multi_hand_landmarks[0]
+            self.mp_draw.draw_landmarks(
+                frame, hand_landmarks, self.mp_hands.HAND_CONNECTIONS
+            )
             lm = hand_landmarks.landmark
 
-            # 1. Thumbs up -> transition to face detection
+            # 1. Thumbs up -> lock origin, publish paper_z, transition to next stage
             if self.is_thumbs_up(lm):
                 self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
-
-                now = self.get_clock().now().nanoseconds * 1e-9
-                if self.lock_start_time is None:
-                    self.lock_start_time = now
-
-                elapsed = now - self.lock_start_time
-                self.lock_progress = min(elapsed / self.lock_hold_sec, 1.0)
                 self.current_status = "NEXT STAGE: FACE DETECTION..."
-
-                if self.lock_progress >= 1.0:
-                    self.position_control_enabled = False
-                    self.gripper_control_enabled = False
+                if self.update_hold_timer(now):
                     self.origin_locked = True
-                    self.lock_start_time = None
-                    self.lock_progress = 0.0
+                    self.control_paused = True
+                    self.reset_hold_timer()
                     self.current_status = "FACE DETECTION"
                     self.paper_z_pub.publish(Float64(data=float(self.tcp_z)))
                     self.origin_locked_publisher.publish(Bool(data=True))
 
-            # 2. Gripper control
-            elif self.gripper_control_enabled:
-                if self.is_ok_sign(lm):
-                    now = self.get_clock().now().nanoseconds * 1e-9
-                    if self.lock_start_time is None:
-                        self.lock_start_time = now
-
-                    elapsed = now - self.lock_start_time
-                    self.lock_progress = min(elapsed / self.lock_hold_sec, 1.0)
+            # 2. OK sign -> toggle cleanly between GRIPPER mode and JOINT mode
+            elif self.is_ok_sign(lm):
+                self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
+                self.current_status = (
+                    "SWITCHING TO JOINT CONTROL..."
+                    if self.gripper_control_enabled
+                    else "SWITCHING TO GRIPPER..."
+                )
+                if self.update_hold_timer(now):
                     if self.gripper_control_enabled:
-                        self.current_status = "LOCKING GRIPPER..."
+                        self.gripper_control_enabled = False
+                        self.joint_control_enabled = True
+                        self.control_paused = False
+                        self.origin_locked = False
+                        for name in JOINT_NAMES:
+                            self.target_joints[name] = self.current_joints[name]
+                        self.current_status = "JOINT CONTROL ACTIVE"
                     else:
-                        self.current_status = "UNLOCKING GRIPPER..."
+                        self.gripper_control_enabled = True
+                        self.joint_control_enabled = False
+                        self.control_paused = False
+                        self.current_status = "CONTROLLING GRIPPER..."
+                    self.reset_hold_timer()
 
-                    if self.lock_progress >= 1.0:
-                        self.gripper_control_enabled = not self.gripper_control_enabled
-                        self.position_control_enabled = not self.gripper_control_enabled
-                        self.lock_start_time = None
-                        self.lock_progress = 0.0
-                        if self.gripper_control_enabled:
-                            self.current_status = "CONTROLLING GRIPPER..."
-                        else:
-                            self.current_status = "GRIPPER LOCKED"
-                else:
-                    self.lock_start_time = None
-                    self.lock_progress = 0.0
-                    self.current_status = "CONTROLLING GRIPPER..."
-                    self.gripper_control(lm)
-
-            # 3. Position control
-            elif self.position_control_enabled:
-                if self.is_open_palm(lm):
-                    self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
-
-                    now = self.get_clock().now().nanoseconds * 1e-9
-                    if self.lock_start_time is None:
-                        self.lock_start_time = now
-
-                    elapsed = now - self.lock_start_time
-                    self.lock_progress = min(elapsed / self.lock_hold_sec, 1.0)
-                    if self.position_control_enabled:
-                        self.current_status = "LOCKING ORIGIN..."
+            # 3. Open palm -> toggle pause/unlock (can re-enable after disabling!)
+            elif self.is_open_palm(lm):
+                self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
+                self.current_status = (
+                    "UNLOCKING CONTROL..." if self.control_paused else "PAUSING CONTROL..."
+                )
+                if self.update_hold_timer(now):
+                    self.control_paused = not self.control_paused
+                    self.origin_locked = self.control_paused
+                    if not self.control_paused:
+                        # Sync target joints on unlock to prevent jumps
+                        for name in JOINT_NAMES:
+                            self.target_joints[name] = self.current_joints[name]
+                        self.current_status = (
+                            "JOINT CONTROL ACTIVE"
+                            if self.joint_control_enabled
+                            else "CONTROLLING GRIPPER..."
+                        )
                     else:
-                        self.current_status = "UNLOCKING ORIGIN..."
+                        self.current_status = "CONTROL PAUSED (PALM TO UNLOCK)"
+                    self.reset_hold_timer()
 
-                    if self.lock_progress >= 1.0:
-                        self.origin_locked = not self.origin_locked
-                        self.position_control_enabled = not self.position_control_enabled
-                        self.lock_start_time = None
-                        self.lock_progress = 0.0
-                        if self.position_control_enabled:
-                            self.current_status = "CONTROLLING POSITION..."
-                        else:
-                            self.current_status = "POSITION LOCKED"
-                elif self.is_fist(lm):
+            # 4. Active gripper control (when in gripper mode and not paused)
+            elif self.gripper_control_enabled and not self.control_paused:
+                self.reset_hold_timer()
+                self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
+                self.current_status = "CONTROLLING GRIPPER..."
+                self.gripper_control(lm)
+
+            # 5. Active direct joint control (when in joint mode and not paused)
+            elif self.joint_control_enabled and not self.control_paused:
+                if self.is_fist(lm):
                     self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
                     self.current_status = "STOPPED"
-                    self.lock_start_time = None
-                    self.lock_progress = 0.0
+                    self.reset_hold_timer()
                 else:
-                    self.lock_start_time = None
-                    self.lock_progress = 0.0
-                    self.current_status = "CONTROLLING POSITION..."
-                    axis, vx, vy, vz, wz = self.compute_axis_jog(lm)
+                    self.reset_hold_timer()
+                    self.current_status = "JOINT CONTROL ACTIVE"
+                    active_label, target_vels = self.compute_joint_jog(lm)
                     a = self.smooth_alpha
                     self.smooth_vel = [
-                        a * vx + (1 - a) * self.smooth_vel[0],
-                        a * vy + (1 - a) * self.smooth_vel[1],
-                        a * vz + (1 - a) * self.smooth_vel[2],
-                        a * wz + (1 - a) * self.smooth_vel[3],
+                        a * nv + (1.0 - a) * ov
+                        for nv, ov in zip(target_vels, self.smooth_vel)
                     ]
+
+            else:
+                self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
+                self.reset_hold_timer()
+                self.current_status = "CONTROL PAUSED (PALM TO UNLOCK)"
         else:
             self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
-            self.lock_start_time = None
-            self.lock_progress = 0.0
-            self.current_status = "STOPPED"
+            self.reset_hold_timer()
+            self.current_status = "NO HAND DETECTED"
 
-        cmd = TwistStamped()
-        cmd.header.stamp = self.get_clock().now().to_msg()
-        cmd.header.frame_id = self.base_frame
-        cmd.twist.linear.x = self.smooth_vel[0]
-        cmd.twist.linear.y = self.smooth_vel[1]
-        cmd.twist.linear.z = self.smooth_vel[2]
-        cmd.twist.angular.z = self.smooth_vel[3]
-        self.jog_publisher.publish(cmd)
+        # Publish direct joint update if any joint velocity is non-zero
+        if self.has_joint_state and any(abs(v) > 1e-4 for v in self.smooth_vel):
+            for i, name in enumerate(JOINT_NAMES):
+                lo, hi = JOINT_LIMITS[name]
+                self.target_joints[name] = max(
+                    lo, min(hi, self.target_joints[name] + self.smooth_vel[i] * dt)
+                )
+            self.publish_joint_targets(dt)
 
-        vel = (
-            self.smooth_vel[{'X': 0, 'Y': 1, 'Z': 2, 'BASE': 3}[axis]]
-            if axis in ('X', 'Y', 'Z', 'BASE')
-            else 0.0
-        )
+        label_to_idx = {'BASE': 0, 'SHOULDER': 1, 'FOREARM': 2, 'GRIPPER_J': 3}
+        if active_label in label_to_idx:
+            active_vel = self.smooth_vel[label_to_idx[active_label]]
 
         self.update_tcp_position()
-        self.draw_hud(frame, axis, vel)
+        self.draw_hud(frame, active_label, active_vel)
 
-        # Publish annotated frame (replaces cv2.imshow)
         out_msg = self.bridge.cv2_to_imgmsg(frame, encoding="bgr8")
         out_msg.header = msg.header
         self.debug_pub.publish(out_msg)
 
-    def draw_hud(self, frame, axis, vel):
+    def publish_joint_targets(self, dt):
+        traj = JointTrajectory()
+        traj.header.stamp = self.get_clock().now().to_msg()
+        traj.joint_names = JOINT_NAMES
+
+        pt = JointTrajectoryPoint()
+        pt.positions = [self.target_joints[name] for name in JOINT_NAMES]
+        duration_sec = max(dt, 0.05)
+        pt.time_from_start = Duration(
+            sec=int(duration_sec),
+            nanosec=int((duration_sec % 1.0) * 1e9),
+        )
+        traj.points.append(pt)
+        self.joint_pub.publish(traj)
+
+    def draw_hud(self, frame, label, vel):
         h, w = frame.shape[:2]
-        deadzone = self.deadzone
-        left_x = int(w * (0.5 - deadzone / 2))
-        right_x = int(w * (0.5 + deadzone / 2))
-        line_color = (0, 255, 0) if axis in ('X', 'Y', 'Z', 'BASE') else (120, 120, 120)
+        left_x = int(w * (0.5 - self.deadzone / 2))
+        right_x = int(w * (0.5 + self.deadzone / 2))
+        is_moving = label in ('BASE', 'SHOULDER', 'FOREARM', 'GRIPPER_J')
+        line_color = (0, 255, 0) if is_moving else (120, 120, 120)
         cv2.line(frame, (left_x, 30), (left_x, h - 30), line_color, 1)
         cv2.line(frame, (right_x, 30), (right_x, h - 30), line_color, 1)
 
@@ -249,34 +316,37 @@ class HandController(Node):
         cv2.putText(frame, self.current_status, (10, 20),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
 
-        axis_color = {
-            'X': (0, 165, 255),
-            'Y': (0, 255, 255),
-            'Z': (0, 255, 0),
+        color = {
             'BASE': (255, 0, 255),
-        }.get(axis, (0, 0, 255))
-        unit = "rad/s" if axis == 'BASE' else "m/s"
-        axis_text = f"AXIS: {axis} | VEL: {vel:+.3f} {unit}"
-        cv2.putText(frame, axis_text, (w - 280, 20),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, axis_color, 2)
+            'SHOULDER': (0, 165, 255),
+            'FOREARM': (0, 255, 255),
+            'GRIPPER_J': (0, 255, 0),
+        }.get(label, (0, 0, 255))
+        cv2.putText(frame, f"JOINT: {label} | VEL: {vel:+.3f} rad/s", (w - 300, 20),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
 
         if self.lock_progress > 0.0:
             bar_w = int(w * self.lock_progress)
             cv2.rectangle(frame, (0, 30), (bar_w, 38), (255, 180, 0), -1)
 
         cv2.rectangle(frame, (0, h - 30), (w, h), (0, 0, 0), -1)
-        cv2.putText(frame, "Telemetry", (10, h - 10),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
-
         grip_text = f"GRIP: {'OPEN' if self.gripper_open else 'CLOSED'}"
         grip_color = (0, 255, 0) if self.gripper_open else (0, 100, 255)
-        cv2.putText(frame, grip_text, (110, h - 10),
+        cv2.putText(frame, grip_text, (10, h - 10),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.4, grip_color, 1)
 
-        cv2.putText(frame, f"X: {self.tcp_x: .2f}, Y: {self.tcp_y: .2f}, Z: {self.tcp_z: .2f}",
-                    (w - 400, h - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
-        cv2.putText(frame, f"ORIGIN: {'LOCKED' if self.origin_locked else 'UNLOCKED'}",
-                    (w - 170, h - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
+        cv2.putText(
+            frame,
+            f"X: {self.tcp_x: .2f}, Y: {self.tcp_y: .2f}, Z: {self.tcp_z: .2f}",
+            (w - 400, h - 10),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1,
+        )
+        cv2.putText(
+            frame,
+            f"LOCKED: {'YES' if self.control_paused else 'NO'}",
+            (w - 150, h - 10),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1,
+        )
 
     def update_tcp_position(self):
         try:
@@ -299,40 +369,31 @@ class HandController(Node):
         pips = [6, 10, 14, 18]
         return [lm[tip].y < lm[pip].y for tip, pip in zip(tips, pips)]
 
-    def compute_axis_jog(self, lm):
+    def compute_joint_jog(self, lm):
         raised = self.get_raised_fingers(lm)
         count = sum(raised)
 
         if count == 1 and raised[0]:
-            axis = 'X'
+            label, idx = 'BASE', 0
         elif count == 2 and raised[0] and raised[1]:
-            axis = 'Y'
+            label, idx = 'SHOULDER', 1
         elif count == 3 and raised[0] and raised[1] and raised[2]:
-            axis = 'Z'
+            label, idx = 'FOREARM', 2
         elif count == 4:
-            axis = 'BASE'
+            label, idx = 'GRIPPER_J', 3
         else:
-            return 'STOP', 0.0, 0.0, 0.0, 0.0
+            return 'STOP', [0.0, 0.0, 0.0, 0.0]
 
         offset = (lm[0].x - 0.5) * 2.0
-
         if abs(offset) < self.deadzone:
             speed = 0.0
         else:
             norm = (abs(offset) - self.deadzone) / (1.0 - self.deadzone)
-            speed = self.max_lin_vel * norm * (1.0 if offset > 0 else -1.0)
+            speed = self.max_joint_vel * norm * (1.0 if offset > 0 else -1.0)
 
-        vx, vy, vz, wz = 0.0, 0.0, 0.0, 0.0
-        if axis == 'X':
-            vx = speed
-        elif axis == 'Y':
-            vy = speed
-        elif axis == 'Z':
-            vz = speed * 0.9
-        elif axis == 'BASE':
-            wz = speed * 7.5
-
-        return axis, vx, vy, vz, wz
+        vels = [0.0, 0.0, 0.0, 0.0]
+        vels[idx] = speed
+        return label, vels
 
     def is_pinching(self, lm):
         thumb_tip = lm[4]
@@ -352,7 +413,6 @@ class HandController(Node):
         elif not pinching:
             self.was_pinching = False
             self.gripper_open = True
-
         self.gripper_publisher.publish(Bool(data=self.gripper_open))
 
     def is_open_palm(self, lm):
@@ -389,7 +449,6 @@ class HandController(Node):
             lm[16].y > lm[14].y and
             lm[20].y > lm[18].y
         )
-        # Thumb tip clearly above IP joint, MCP joint, AND index MCP
         thumb_up = (
             lm[4].y < lm[3].y - 0.04 and
             lm[4].y < lm[2].y and
@@ -407,7 +466,8 @@ def main(args=None):
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == "__main__":

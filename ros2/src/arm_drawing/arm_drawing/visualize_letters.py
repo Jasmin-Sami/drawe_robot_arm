@@ -3,8 +3,8 @@ import matplotlib.pyplot as plt
 from letter_paths import get_letter_strokes
 
 
-WIDTH = 60.0
-HEIGHT = 80.0
+WIDTH = 30.0
+HEIGHT = 40.0
 
 LETTERS = ['M', 'J', 'A', 'O', 'K']
 
