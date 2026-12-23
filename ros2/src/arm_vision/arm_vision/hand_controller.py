@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import json
 import math
 import rclpy
 from rclpy.node import Node
@@ -50,9 +51,9 @@ class HandController(Node):
         self.has_joint_state = False
 
         # Mode & status variables
-        self.current_status = "WAITING FOR PEN..."
-        self.gripper_control_enabled = True
-        self.joint_control_enabled = False
+        self.current_status = "JOINT CONTROL ACTIVE"
+        self.gripper_control_enabled = False
+        self.joint_control_enabled = True
         self.control_paused = False
         self.origin_locked = False
 
@@ -86,6 +87,9 @@ class HandController(Node):
             min_tracking_confidence=0.6,
         )
 
+        self.face_overlay = None
+        self.face_overlay_time = 0.0
+
         # Publishers
         self.joint_pub = self.create_publisher(JointTrajectory, JOINT_CMD_TOPIC, 10)
         self.gripper_publisher = self.create_publisher(Bool, '/gripper_cmd', 10)
@@ -105,6 +109,9 @@ class HandController(Node):
         self.state_subscription = self.create_subscription(
             String, '/task/state', self.task_change_callback, 10
         )
+        self.face_overlay_sub = self.create_subscription(
+            String, '/face_id/overlay', self.face_overlay_callback, 10
+        )
 
         self.state = None
         self.get_logger().info("Hand Controller (Direct Joint Control) started!")
@@ -121,14 +128,14 @@ class HandController(Node):
 
     def reset_control_state(self):
         """Reset mode flags so hand control always works after drawing finishes."""
-        self.gripper_control_enabled = True
-        self.joint_control_enabled = False
+        self.gripper_control_enabled = False
+        self.joint_control_enabled = True
         self.control_paused = False
         self.origin_locked = False
         self.lock_start_time = None
         self.lock_progress = 0.0
         self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
-        self.current_status = "CONTROLLING GRIPPER..."
+        self.current_status = "JOINT CONTROL ACTIVE"
         # Re-sync targets to actual arm position so it never jumps on resume
         for name in JOINT_NAMES:
             self.target_joints[name] = self.current_joints[name]
@@ -175,8 +182,8 @@ class HandController(Node):
             )
             lm = hand_landmarks.landmark
 
-            # 1. Thumbs up -> lock origin, publish paper_z, transition to next stage
-            if self.is_thumbs_up(lm):
+            # 1. OK sign -> lock origin, publish paper_z, transition to FACE ID
+            if self.is_ok_sign(lm):
                 self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
                 self.current_status = "NEXT STAGE: FACE DETECTION..."
                 if self.update_hold_timer(now):
@@ -187,31 +194,7 @@ class HandController(Node):
                     self.paper_z_pub.publish(Float64(data=float(self.tcp_z)))
                     self.origin_locked_publisher.publish(Bool(data=True))
 
-            # 2. OK sign -> toggle cleanly between GRIPPER mode and JOINT mode
-            elif self.is_ok_sign(lm):
-                self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
-                self.current_status = (
-                    "SWITCHING TO JOINT CONTROL..."
-                    if self.gripper_control_enabled
-                    else "SWITCHING TO GRIPPER..."
-                )
-                if self.update_hold_timer(now):
-                    if self.gripper_control_enabled:
-                        self.gripper_control_enabled = False
-                        self.joint_control_enabled = True
-                        self.control_paused = False
-                        self.origin_locked = False
-                        for name in JOINT_NAMES:
-                            self.target_joints[name] = self.current_joints[name]
-                        self.current_status = "JOINT CONTROL ACTIVE"
-                    else:
-                        self.gripper_control_enabled = True
-                        self.joint_control_enabled = False
-                        self.control_paused = False
-                        self.current_status = "CONTROLLING GRIPPER..."
-                    self.reset_hold_timer()
-
-            # 3. Open palm -> toggle pause/unlock (can re-enable after disabling!)
+            # 2. Open palm -> toggle pause/unlock (can re-enable after disabling!)
             elif self.is_open_palm(lm):
                 self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
                 self.current_status = (
@@ -224,23 +207,12 @@ class HandController(Node):
                         # Sync target joints on unlock to prevent jumps
                         for name in JOINT_NAMES:
                             self.target_joints[name] = self.current_joints[name]
-                        self.current_status = (
-                            "JOINT CONTROL ACTIVE"
-                            if self.joint_control_enabled
-                            else "CONTROLLING GRIPPER..."
-                        )
+                        self.current_status = "JOINT CONTROL ACTIVE"
                     else:
                         self.current_status = "CONTROL PAUSED (PALM TO UNLOCK)"
                     self.reset_hold_timer()
 
-            # 4. Active gripper control (when in gripper mode and not paused)
-            elif self.gripper_control_enabled and not self.control_paused:
-                self.reset_hold_timer()
-                self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
-                self.current_status = "CONTROLLING GRIPPER..."
-                self.gripper_control(lm)
-
-            # 5. Active direct joint control (when in joint mode and not paused)
+            # 3. Active direct joint control (when in joint mode and not paused)
             elif self.joint_control_enabled and not self.control_paused:
                 if self.is_fist(lm):
                     self.smooth_vel = [0.0, 0.0, 0.0, 0.0]
@@ -301,6 +273,26 @@ class HandController(Node):
         self.joint_pub.publish(traj)
 
     def draw_hud(self, frame, label, vel):
+        now = self.get_clock().now().nanoseconds * 1e-9
+        if self.face_overlay is not None and (now - self.face_overlay_time) < 1.0:
+            fx = self.face_overlay['x']
+            fy = self.face_overlay['y']
+            fw = self.face_overlay['w']
+            fh = self.face_overlay['h']
+            fname = self.face_overlay['name']
+            fscore = self.face_overlay['score']
+            fcolor = (0, 255, 0) if self.face_overlay['known'] else (0, 0, 255)
+            cv2.rectangle(frame, (fx, fy), (fx + fw, fy + fh), fcolor, 2)
+            cv2.putText(
+                frame,
+                f"{fname} ({fscore:.2f})",
+                (fx, max(fy - 10, 20)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                fcolor,
+                2,
+            )
+
         h, w = frame.shape[:2]
         left_x = int(w * (0.5 - self.deadzone / 2))
         right_x = int(w * (0.5 + self.deadzone / 2))
@@ -455,6 +447,16 @@ class HandController(Node):
             lm[4].y < lm[5].y - 0.05
         )
         return four_fingers_curled and thumb_up
+
+    def face_overlay_callback(self, msg):
+        if not msg.data:
+            self.face_overlay = None
+            return
+        try:
+            self.face_overlay = json.loads(msg.data)
+            self.face_overlay_time = self.get_clock().now().nanoseconds * 1e-9
+        except json.JSONDecodeError:
+            self.face_overlay = None
 
 
 def main(args=None):

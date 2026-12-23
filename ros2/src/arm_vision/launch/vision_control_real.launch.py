@@ -16,7 +16,10 @@ def generate_launch_description():
                 "main_real.launch.py",
             )
         ),
-        launch_arguments={"use_sim_time": "false"}.items(),
+        launch_arguments={
+            "use_sim_time": "false",
+            "use_rviz": "false",
+        }.items(),
     )
 
     # 2. Serial bridge (handles /dev/ttyACM0 + /joint_states + action/traj interfaces)

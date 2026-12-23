@@ -1,37 +1,32 @@
 import math
 
+
 def get_letter_strokes(letter, width=35.0, height=50.0):
-    """
-    Generate drawing strokes for a letter.
-
-    Args:
-        letter: Letter to generate (M, O, K, A, J).
-        width: Letter width in millimeters.
-        height: Letter height in millimeters.
-
-    Returns:
-        A list of strokes.
-        Each stroke is a list of (x, y) points in millimeters.
-    """
 
     letter = letter.upper()
 
     if width <= 0 or height <= 0:
         raise ValueError("Width and height must be positive.")
 
+    points = []
+
+    # ==========================================
+    # LETTER M
+    # ==========================================
     if letter == 'M':
-        return [
-            [
-                (0.0, 0.0),
-                (0.0, height),
-                (width / 2.0, height * 0.55),
-                (width, height),
-                (width, 0.0)
-            ]
+
+        points = [
+            (0.0, 0.0),
+            (0.0, height),
+            (width * 0.50, height * 0.68),
+            (width, height),
+            (width, 0.0)
         ]
 
+    # ==========================================
+    # LETTER O
+    # ==========================================
     elif letter == 'O':
-        points = []
 
         center_x = width / 2.0
         center_y = height / 2.0
@@ -39,9 +34,10 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
         radius_x = width / 2.0
         radius_y = height / 2.0
 
-        number_of_points = 40
+        number_of_points = 60
 
         for i in range(number_of_points + 1):
+
             angle = 2.0 * math.pi * i / number_of_points
 
             x = center_x + radius_x * math.cos(angle)
@@ -49,114 +45,156 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
 
             points.append((x, y))
 
-        return [points]
-
+    # ==========================================
+    # LETTER K
+    # ==========================================
     elif letter == 'K':
-        return [
-            [
-                (0.0, 0.0),
-                (0.0, height)
-            ],
-            [
-                (0.0, height / 2.0),
-                (width, height)
-            ],
-            [
-                (0.0, height / 2.0),
-                (width, 0.0)
-            ]
-        ]
 
-    elif letter == 'A':
-        return [
-            [
-                (0.0, 0.0),
-                (width / 2.0, height),
-                (width, 0.0)
-            ],
-            [
-                (width * 0.2, height * 0.4),
-                (width * 0.8, height * 0.4)
-            ]
-        ]
+        middle = (0.0, height * 0.50)
 
-    elif letter == 'J':
-        # Stroke 1: Top horizontal line
-        top_stroke = [
+        points = [
+            # Vertical line: bottom to top
+            (0.0, 0.0),
             (0.0, height),
+
+            # Return along the same vertical line
+            middle,
+
+            # Upper diagonal
+            (width * 0.68, height * 0.88),
+
+            # Return to the same middle junction
+            middle,
+
+            # Lower diagonal
+            (width * 0.68, height * 0.12)
+        ]
+
+    # ==========================================
+    # LETTER A
+    # ==========================================
+    elif letter == 'A':
+
+        cross_y = height * 0.42
+
+        left_cross = (
+            width * cross_y / height,
+            cross_y
+        )
+
+        right_cross = (
+            width * (1.0 - cross_y / height),
+            cross_y
+        )
+
+        points = [
+            # Left leg: bottom to top
+            (0.0, 0.0),
+            (width * 0.50, height),
+
+            # Right leg: top to bottom
+            (width, 0.0),
+
+            # Return along the right leg to the crossbar
+            right_cross,
+
+            # Draw the crossbar
+            left_cross
+        ]
+
+    # ==========================================
+    # LETTER J
+    # ==========================================
+    elif letter == 'J':
+
+        # Top line starts at the left and ends at the right.
+        points = [
+            (width * 0.20, height),
             (width, height)
         ]
 
-        # Stroke 2: Vertical stem that continues into a rounded hook
-        stem_x = width * 0.68
+        # Vertical stem
+        stem_bottom = height * 0.30
 
-        radius_x = width * 0.25
-        radius_y = height * 0.25
+        points.append((width, stem_bottom))
 
-        center_x = stem_x - radius_x
-        center_y = radius_y
+        # Smooth hook using cubic Bezier curve.
+        # The curve begins vertically and gradually
+        # bends toward the left.
 
-        points = [
-            (stem_x, height),
-            (stem_x, center_y)
-        ]
+        p0 = (width, stem_bottom)
 
-        # Elliptical arc: starts at the stem, goes under the letter and
-        # ends going up on the left side (200 degrees of rotation).
-        number_of_points = 40
-        sweep = math.radians(200)
+        p1 = (width, height * 0.05)
+
+        p2 = (width * 0.78, 0.0)
+
+        p3 = (width * 0.35, height * 0.10)
+
+        number_of_points = 60
 
         for i in range(1, number_of_points + 1):
-            angle = -sweep * i / number_of_points
 
-            x = center_x + radius_x * math.cos(angle)
-            y = center_y + radius_y * math.sin(angle)
+            t = i / number_of_points
+            u = 1.0 - t
+
+            x = (
+                u**3 * p0[0]
+                + 3 * u**2 * t * p1[0]
+                + 3 * u * t**2 * p2[0]
+                + t**3 * p3[0]
+            )
+
+            y = (
+                u**3 * p0[1]
+                + 3 * u**2 * t * p1[1]
+                + 3 * u * t**2 * p2[1]
+                + t**3 * p3[1]
+            )
 
             points.append((x, y))
+
     else:
+
         raise ValueError(f"Unsupported letter: {letter}")
 
-    return [top_stroke, points]
+    return [points]
 
 def build_execution_sequence(strokes):
     """
-    Convert letter strokes into an ordered drawing sequence.
+    Execute the entire letter as one continuous stroke.
 
-    Each stroke is a list of (x, y) points in millimeters.
-
-    Returns:
-        A list of actions for the robot.
+    Pen DOWN once at the beginning.
+    Pen UP once at the end.
     """
 
-    sequence = []
+    if not strokes:
+        return []
 
-    for stroke_index, stroke in enumerate(strokes):
+    if len(strokes) != 1:
+        raise ValueError(
+            "Letter must contain exactly one continuous stroke."
+        )
 
-        if len(stroke) < 2:
-            raise ValueError(
-                f"Stroke {stroke_index + 1} must contain at least 2 points."
-            )
+    stroke = strokes[0]
 
-        # Move to the beginning of the stroke while the pen is raised.
-        sequence.append({
+    if len(stroke) < 2:
+        raise ValueError("Stroke must contain at least 2 points.")
+
+    sequence = [
+        {
             'action': 'MOVE_TO_START',
             'point': stroke[0]
-        })
-
-        # Lower the pen onto the paper.
-        sequence.append({
+        },
+        {
             'action': 'PEN_DOWN'
-        })
-
-        # Draw from the second point to the end of the stroke.
-        sequence.append({
+        },
+        {
             'action': 'DRAW',
             'points': stroke[1:]
-        })
-
-        # Raise the pen before moving to another stroke.
-        sequence.append({
+        },
+        {
             'action': 'PEN_UP'
-        })
+        }
+    ]
 
     return sequence

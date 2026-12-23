@@ -14,6 +14,7 @@ from sensor_msgs.msg import JointState
 import serial
 from trajectory_msgs.msg import JointTrajectory
 
+
 class SerialBridge(Node):
     def __init__(self):
         super().__init__('serial_bridge')
@@ -32,10 +33,9 @@ class SerialBridge(Node):
             'left_gear_joint',
         ]
 
-        # Your exact calibrated home positions and directions
-        self.home_rad = [0.0, 0.0, 1.047197, 1.57, 0.5061]
-        self.home_deg = [90.0, 130.0, 180.0, 10.0, 90.0]
-        # Flip sign to -1.0 for any joint that rotates opposite to URDF
+        # Starting home pose in radians
+        self.home_rad = [0.0, 0.0, 1.047197, 1.396, 0.5061]
+        # Reverse shoulder_joint (index 1) and gripper_joint (index 3)
         self.dir = [1.0, -1.0, 1.0, -1.0, 1.0]
 
         self.current_rad = list(self.home_rad)
@@ -87,7 +87,7 @@ class SerialBridge(Node):
             callback_group=self.cb_group,
         )
 
-        # Send initial calibrated home pose once on startup
+        # Send initial home pose once on startup
         self.send_to_arduino()
         self.get_logger().info('SerialBridge ready (arm_controller & gripper_controller action servers active).')
 
@@ -101,9 +101,13 @@ class SerialBridge(Node):
         angles_deg = []
         with self.lock:
             for i in range(len(self.joints)):
-                delta_deg = math.degrees(self.current_rad[i] - self.home_rad[i])
-                deg = self.home_deg[i] + self.dir[i] * delta_deg
-                deg = max(0.0, min(180.0, deg))
+                deg_raw = self.dir[i] * math.degrees(self.current_rad[i]) + 90.0
+                if deg_raw < 0.0 or deg_raw > 180.0:
+                    self.get_logger().warning(
+                        f'{self.joints[i]} clamped: raw={deg_raw:.1f} deg',
+                        throttle_duration_sec=1.0,
+                    )
+                deg = max(0.0, min(180.0, deg_raw))
                 angles_deg.append(f'{deg:.2f}')
 
         line = ','.join(angles_deg) + '\n'
@@ -123,7 +127,7 @@ class SerialBridge(Node):
                     idx = self.joints.index(name)
                     self.current_rad[idx] = float(pos)
         self.send_to_arduino()
-    
+
     def execute_trajectory(self, goal_handle):
         traj = goal_handle.request.trajectory
         joint_names = traj.joint_names
@@ -135,31 +139,49 @@ class SerialBridge(Node):
             res.error_code = FollowJointTrajectory.Result.SUCCESSFUL
             return res
 
+        # Snapshot current positions as the starting point (t = 0)
+        with self.lock:
+            prev_rad = list(self.current_rad)
+        prev_t = 0.0
         start_time = time.monotonic()
 
         for pt in points:
-            if goal_handle.is_cancel_requested:
-                goal_handle.canceled()
-                res = FollowJointTrajectory.Result()
-                res.error_code = FollowJointTrajectory.Result.SUCCESSFUL
-                return res
-
             target_t = pt.time_from_start.sec + pt.time_from_start.nanosec * 1e-9
-            while (time.monotonic() - start_time) < target_t:
+            target_rad = list(prev_rad)
+            for name, pos in zip(joint_names, pt.positions):
+                if name in self.joints:
+                    target_rad[self.joints.index(name)] = float(pos)
+
+            seg_duration = max(target_t - prev_t, 1e-6)
+
+            # Stream smoothly at 50 Hz (0.02 s)
+            while True:
                 if goal_handle.is_cancel_requested:
                     goal_handle.canceled()
                     res = FollowJointTrajectory.Result()
                     res.error_code = FollowJointTrajectory.Result.SUCCESSFUL
                     return res
-                time.sleep(0.005)
 
+                elapsed = time.monotonic() - start_time
+                if elapsed >= target_t:
+                    break
+
+                alpha = max(0.0, min(1.0, (elapsed - prev_t) / seg_duration))
+                with self.lock:
+                    for i in range(len(self.joints)):
+                        self.current_rad[i] = (
+                            (1.0 - alpha) * prev_rad[i] + alpha * target_rad[i]
+                        )
+                self.send_to_arduino()
+                time.sleep(0.02)
+
+            # Snap cleanly to the exact waypoint at the end of the segment
             with self.lock:
-                for name, pos in zip(joint_names, pt.positions):
-                    if name in self.joints:
-                        idx = self.joints.index(name)
-                        self.current_rad[idx] = float(pos)
-
+                self.current_rad = list(target_rad)
             self.send_to_arduino()
+
+            prev_rad = list(target_rad)
+            prev_t = target_t
 
         goal_handle.succeed()
         res = FollowJointTrajectory.Result()

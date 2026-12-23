@@ -70,13 +70,13 @@ import math
 # ======================================================
 
 # Letter dimensions in millimeters
-LETTER_WIDTH_MM = 30.0
-LETTER_HEIGHT_MM = 40.0
+LETTER_WIDTH_MM = 60.0
+LETTER_HEIGHT_MM = 80.0
 
 # TCP height when the pen touches the paper.
 # This value is measured relative to base_link, in meters.
 # It is a default value until a new value arrives from Computer Vision.
-PAPER_Z_M = -0.0263
+PAPER_Z_M = 0.0
 
 
 # Letters supported by the drawing system
@@ -747,7 +747,7 @@ class TrajectoryDrawer(Node):
         orientation = start_pose.orientation
 
         # Height used to lift the pen between separate strokes
-        pen_lift = 0.005
+        pen_lift = 0.05
 
         # TCP heights when drawing and when the pen is lifted
         draw_z = self.paper_z_m
@@ -987,9 +987,9 @@ class TrajectoryDrawer(Node):
             # --------------------------------------------------
 
             # Tune these two constants small and work upward
-            RADIAL_SCALE = 0.1      # boosts reach slightly as arm extends/swings out
-            BASE_Y_LAG_BOOST = 0.1   # compensates base backlash pushing sideways (+Y)
-            Z_TILT_SLOPE = -0.25      # Cmpensates for Z drift
+            RADIAL_SCALE = 0.0     # boosts reach slightly as arm extends/swings out
+            BASE_Y_LAG_BOOST = 0.0  # compensates base backlash pushing sideways (+Y)
+            Z_TILT_SLOPE = -0.05    # Cmpensates for Z drift
 
             start_r = (start_x**2 + start_y**2) ** 0.5
             
@@ -1101,7 +1101,17 @@ class TrajectoryDrawer(Node):
                 ]
 
                 # Assign time to this trajectory point
-                elapsed_time += 0.15
+                max_speed_rad_s = 0.6  # tune slower (0.4) or faster (0.8) as needed
+                if last_good_positions is None:
+                    dt = 0.5  # gentle first step
+                else:
+                    max_delta = max(
+                        abs(new_pos - old_pos)
+                        for new_pos, old_pos in zip(trajectory_point.positions, last_good_positions)
+                    )
+                    dt = max(0.05, max_delta / max_speed_rad_s)
+
+                elapsed_time += dt
 
                 trajectory_point.time_from_start = Duration(
                     sec=int(elapsed_time),
@@ -1207,7 +1217,7 @@ class TrajectoryDrawer(Node):
             'rotating_base_joint': 0.0,
             'shoulder_joint': 0.0,
             'forearm_joint': 1.047197,
-            'gripper_joint': 1.57
+            'gripper_joint': 1.396
         }
 
         # Build joint constraints for MoveIt
