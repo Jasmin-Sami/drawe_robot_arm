@@ -70,8 +70,8 @@ import math
 # ======================================================
 
 # Letter dimensions in millimeters
-LETTER_WIDTH_MM = 30.0
-LETTER_HEIGHT_MM = 40.0
+LETTER_WIDTH_MM = 60.0
+LETTER_HEIGHT_MM = 80.0
 
 # TCP height when the pen touches the paper.
 # This value is measured relative to base_link, in meters.

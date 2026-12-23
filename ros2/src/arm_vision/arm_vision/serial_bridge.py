@@ -33,8 +33,8 @@ class SerialBridge(Node):
         ]
 
         # Your exact calibrated home positions and directions
-        self.home_rad = [0.0, 0.0, 1.047197, 1.57, 0.5061]
-        self.home_deg = [90.0, 130.0, 180.0, 10.0, 90.0]
+        self.home_rad = [0.0, 0.0, 1.047197, 1.396, 0.5061]
+        self.home_deg = [90.0, 90.0, 130.0, 10.0, 90.0]
         # Flip sign to -1.0 for any joint that rotates opposite to URDF
         self.dir = [1.0, -1.0, 1.0, -1.0, 1.0]
 
