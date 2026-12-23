@@ -102,9 +102,15 @@ class SerialBridge(Node):
         with self.lock:
             for i in range(len(self.joints)):
                 delta_deg = math.degrees(self.current_rad[i] - self.home_rad[i])
-                deg = self.home_deg[i] + self.dir[i] * delta_deg
-                deg = max(0.0, min(180.0, deg))
+                deg_raw = self.home_deg[i] + self.dir[i] * delta_deg
+                if deg_raw < 0.0 or deg_raw > 180.0:
+                    self.get_logger().warning(
+                        f'{self.joints[i]} clamped: raw={deg_raw:.1f} deg',
+                        throttle_duration_sec=1.0,
+                    )
+                deg = max(0.0, min(180.0, deg_raw))
                 angles_deg.append(f'{deg:.2f}')
+                
 
         line = ','.join(angles_deg) + '\n'
         try:
@@ -135,31 +141,49 @@ class SerialBridge(Node):
             res.error_code = FollowJointTrajectory.Result.SUCCESSFUL
             return res
 
+        # Snapshot current positions as the starting point (t = 0)
+        with self.lock:
+            prev_rad = list(self.current_rad)
+        prev_t = 0.0
         start_time = time.monotonic()
 
         for pt in points:
-            if goal_handle.is_cancel_requested:
-                goal_handle.canceled()
-                res = FollowJointTrajectory.Result()
-                res.error_code = FollowJointTrajectory.Result.SUCCESSFUL
-                return res
-
             target_t = pt.time_from_start.sec + pt.time_from_start.nanosec * 1e-9
-            while (time.monotonic() - start_time) < target_t:
+            target_rad = list(prev_rad)
+            for name, pos in zip(joint_names, pt.positions):
+                if name in self.joints:
+                    target_rad[self.joints.index(name)] = float(pos)
+
+            seg_duration = max(target_t - prev_t, 1e-6)
+
+            # Stream smoothly at 50 Hz (0.02 s) like MATLAB's run_arm.m
+            while True:
                 if goal_handle.is_cancel_requested:
                     goal_handle.canceled()
                     res = FollowJointTrajectory.Result()
                     res.error_code = FollowJointTrajectory.Result.SUCCESSFUL
                     return res
-                time.sleep(0.005)
 
+                elapsed = time.monotonic() - start_time
+                if elapsed >= target_t:
+                    break
+
+                alpha = max(0.0, min(1.0, (elapsed - prev_t) / seg_duration))
+                with self.lock:
+                    for i in range(len(self.joints)):
+                        self.current_rad[i] = (
+                            (1.0 - alpha) * prev_rad[i] + alpha * target_rad[i]
+                        )
+                self.send_to_arduino()
+                time.sleep(0.02)
+
+            # Snap cleanly to the exact waypoint at the end of the segment
             with self.lock:
-                for name, pos in zip(joint_names, pt.positions):
-                    if name in self.joints:
-                        idx = self.joints.index(name)
-                        self.current_rad[idx] = float(pos)
-
+                self.current_rad = list(target_rad)
             self.send_to_arduino()
+
+            prev_rad = list(target_rad)
+            prev_t = target_t
 
         goal_handle.succeed()
         res = FollowJointTrajectory.Result()

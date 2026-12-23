@@ -747,7 +747,7 @@ class TrajectoryDrawer(Node):
         orientation = start_pose.orientation
 
         # Height used to lift the pen between separate strokes
-        pen_lift = 0.005
+        pen_lift = 0.05
 
         # TCP heights when drawing and when the pen is lifted
         draw_z = self.paper_z_m
@@ -1101,7 +1101,17 @@ class TrajectoryDrawer(Node):
                 ]
 
                 # Assign time to this trajectory point
-                elapsed_time += 0.15
+                max_speed_rad_s = 0.6  # tune slower (0.4) or faster (0.8) as needed
+                if last_good_positions is None:
+                    dt = 0.5  # gentle first step
+                else:
+                    max_delta = max(
+                        abs(new_pos - old_pos)
+                        for new_pos, old_pos in zip(trajectory_point.positions, last_good_positions)
+                    )
+                    dt = max(0.05, max_delta / max_speed_rad_s)
+
+                elapsed_time += dt
 
                 trajectory_point.time_from_start = Duration(
                     sec=int(elapsed_time),
