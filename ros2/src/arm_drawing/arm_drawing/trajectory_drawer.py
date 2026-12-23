@@ -76,7 +76,7 @@ LETTER_HEIGHT_MM = 40.0
 # TCP height when the pen touches the paper.
 # This value is measured relative to base_link, in meters.
 # It is a default value until a new value arrives from Computer Vision.
-PAPER_Z_M = -0.0263
+PAPER_Z_M = -0.1024
 
 
 # Letters supported by the drawing system
