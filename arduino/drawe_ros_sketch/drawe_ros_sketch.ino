@@ -8,14 +8,13 @@ const int SERVO_MIN_US = 500;
 const int SERVO_MAX_US = 2500;
 const int NUM_SERVOS = 5;  // ch 0..4: base, shoulder, forearm, gripper, left_gear
 
-// ---- Smoothing settings (tune these) ----
-// The servos are updated every UPDATE_MS, no matter how often
-// (or how rarely) ROS sends a new target.
-const unsigned long UPDATE_MS = 20;      // 50 updates per second
+// ---- Smoothing settings ----
+// The servos are updated every UPDATE_MS (50 Hz).
+const unsigned long UPDATE_MS = 20;
 
-// Fraction of the remaining distance covered in each update.
-// 1.0 = no smoothing (old behaviour), 0.2 = very smooth but lagging.
-const float SMOOTHING = 0.35f;
+// 1.0 = track ROS 50 Hz interpolated waypoints directly (crisp corners, no lag).
+// Drop to 0.85f if you want slight extra damping.
+const float SMOOTHING = 1.0f;
 
 // Safety limit: the servo never moves faster than this.
 const float MAX_SPEED_DEG_S = 120.0f;
@@ -28,6 +27,7 @@ unsigned long lastUpdate = 0;
 
 char lineBuf[96];
 uint8_t lineLen = 0;
+bool lineOverflow = false;
 
 void setServoAngle(uint8_t channel, float angleDeg) {
   angleDeg = constrain(angleDeg, 0.0f, 180.0f);
@@ -53,8 +53,7 @@ void handleLine(char* line) {
   for (int i = 0; i < NUM_SERVOS; i++) {
     targetDeg[i] = constrain(angles[i], 0.0f, 180.0f);
     if (!haveTarget) {
-      // First command: the real servo position is unknown, so go
-      // straight to it (same as the old code), then smooth afterwards.
+      // First command: go straight to the target, then rate-limit afterwards.
       currentDeg[i] = targetDeg[i];
       writtenDeg[i] = targetDeg[i];
       setServoAngle(i, targetDeg[i]);
@@ -68,17 +67,23 @@ void readSerial() {
   while (Serial.available()) {
     char c = Serial.read();
     if (c == '\n') {
-      lineBuf[lineLen] = 0;
-      if (lineLen > 0) handleLine(lineBuf);
+      if (!lineOverflow && lineLen > 0) {
+        lineBuf[lineLen] = 0;
+        handleLine(lineBuf);
+      }
       lineLen = 0;
+      lineOverflow = false;
     } else if (c != '\r') {
-      if (lineLen < sizeof(lineBuf) - 1) lineBuf[lineLen++] = c;
-      else lineLen = 0;                   // line too long: drop it
+      if (lineLen < sizeof(lineBuf) - 1) {
+        lineBuf[lineLen++] = c;
+      } else {
+        lineOverflow = true;              // discard rest of line until '\n'
+      }
     }
   }
 }
 
-// Move every servo a small step toward its target.
+// Move every servo toward its target, capped by MAX_SPEED_DEG_S.
 void updateServos() {
   if (!haveTarget) return;
   const float maxStep = MAX_SPEED_DEG_S * (UPDATE_MS / 1000.0f);
@@ -88,8 +93,11 @@ void updateServos() {
     float step = diff * SMOOTHING;
     if (step > maxStep) step = maxStep;
     if (step < -maxStep) step = -maxStep;
-    if (fabs(diff) < 0.02f) { currentDeg[ch] = targetDeg[ch]; }
-    else { currentDeg[ch] += step; }
+    if (fabs(diff) < 0.02f) {
+      currentDeg[ch] = targetDeg[ch];
+    } else {
+      currentDeg[ch] += step;
+    }
 
     // Do not rewrite the servo for changes smaller than 0.01 degree
     if (fabs(currentDeg[ch] - writtenDeg[ch]) >= 0.01f) {
@@ -104,7 +112,6 @@ void setup() {
   pwm.begin();
   pwm.setPWMFreq(50);       // Standard 50 Hz for analog/hobby servos
   Wire.setClock(400000);    // faster I2C: less time spent writing servos
-  // No initial setServoAngle() calls here so servos don't jump before ROS sends a pose
 }
 
 void loop() {
