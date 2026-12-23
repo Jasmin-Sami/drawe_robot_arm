@@ -1,0 +1,16 @@
+%% DRAW-E logo: side view of the arm (base, 3 links, gripper).
+%% Usage: \teamlogo{1.2cm}   (argument = height)
+\newcommand{\teamlogo}[1]{%
+\begin{tikzpicture}[x=#1/10,y=#1/10,line cap=round,line join=round]
+  \useasboundingbox (0,0) rectangle (10,10);
+  \fill[vInk,rounded corners=#1/80] (2.4,0) rectangle (8.6,0.9);
+  \fill[vSlate] (3.2,0.9) -- (3.7,2.5) -- (7.3,2.5) -- (7.8,0.9) -- cycle;
+  \draw[vSlate,line width=#1*0.13] (5.4,2.7) -- (7.9,5.3);
+  \draw[vCrimson,line width=#1*0.13] (7.9,5.3) -- (6.4,8.6);
+  \draw[vSlate,line width=#1*0.11] (6.4,8.6) -- (3.3,8.2);
+  \draw[vInk,line width=#1*0.06] (3.0,8.2) -- (2.3,9.4) -- (0.6,9.1);
+  \draw[vInk,line width=#1*0.06] (3.0,8.2) -- (2.1,7.0) -- (0.5,7.2);
+  \foreach \p in {(5.4,2.7),(7.9,5.3),(6.4,8.6),(3.1,8.2)}{
+    \fill[white] \p circle[radius=0.48];
+    \fill[vInk]  \p circle[radius=0.23];}
+\end{tikzpicture}}

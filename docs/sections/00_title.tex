@@ -1,0 +1,34 @@
+\begin{titlepage}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[vSlate]   (current page.north west) rectangle ([yshift=-1.1cm]current page.north east);
+  \fill[vCrimson] ([yshift=-1.25cm]current page.north west) rectangle ([yshift=-1.45cm]current page.north east);
+  \fill[vCrimson] ([yshift=1.25cm]current page.south west) rectangle ([yshift=1.45cm]current page.south east);
+  \fill[vSlate]   (current page.south west) rectangle ([yshift=1.1cm]current page.south east);
+\end{tikzpicture}
+\centering
+\teamlogo{2.3cm}\par\vspace{2mm}
+{\large\color{vCrimson}\bfseries \university}\par\vspace{1mm}
+{\large \coursename}\par\vspace{4mm}
+{\fontsize{36}{42}\selectfont\bfseries\color{vSlate}\projecttitle\par}\vspace{1mm}
+{\LARGE\color{vCrimson}\projectsubtitle\par}\vspace{3mm}
+{\Large \teamname}\par
+\vfill
+\IfFileExists{figures/robot_arm.png}{\includegraphics[height=5.6cm]{figures/robot_arm.png}}{}
+\vfill
+{\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{ll}
+  \bfseries\color{vSlate} Team member & \bfseries\color{vSlate} ID \\ \arrayrulecolor{vCrimson}\hline
+  Member 1 & 0000000 \\
+  Member 2 & 0000000 \\
+  Member 3 & 0000000 \\
+  Member 4 & 0000000 \\
+  Member 5 & 0000000 \\
+  Member 6 & 0000000 \\
+\end{tabular}\par}
+\vspace{5mm}
+{\bfseries\color{vSlate}Supervised by}\par\vspace{1mm}
+Dr.\ Name 1 \quad|\quad Dr.\ Name 2 \quad|\quad Dr.\ Name 3\par
+\vspace{3mm}
+{\small \reportdate}\par
+\end{titlepage}
+\setcounter{page}{2}
