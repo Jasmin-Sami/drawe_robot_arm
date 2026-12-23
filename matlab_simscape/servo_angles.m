@@ -54,4 +54,9 @@ end
 xlabel('time (s)');
 
 %% ---- final servo angles (clamped only after the check) ----
-servoDeg = min(max(servoRaw, 0), 180);                      % N x 5, sent by run_arm.m
+servoDeg = min(max(servoRaw, 0), 180); 
+%% ---- display the servo angle matrix ----
+T = array2table([tt servoDeg], 'VariableNames', ...
+    {'t_s','base','shoulder','forearm','wrist','gripper'});
+disp(T(1:10,:));          % first 10 rows in the Command Window
+openvar('T');             % full table in a spreadsheet-style viewer

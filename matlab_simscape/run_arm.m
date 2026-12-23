@@ -3,10 +3,21 @@ if ~exist('servoDeg','var'), error('Run servo_angles first.'); end
 
 sp = serialport(COMPORT, 115200);
 configureTerminator(sp, "LF");
-pause(2); flush(sp);              % Arduino resets when the port opens
+sp.Timeout = 6;
 cleaner = onCleanup(@() clear('sp'));
 
-home = [offs(1:4) servoOpen];     % must equal HOME in the sketch
+% wait for the Arduino to finish setup() (it resets when the port opens)
+while true
+    r = readline(sp);
+    if isempty(r) || ismissing(r)
+        error('Arduino never sent READY. Check the sketch, power and I2C wiring.');
+    end
+    r = strtrim(r); disp(r);
+    if r == "READY", break; end
+end
+flush(sp);
+
+home = [homeServo servoOpen];     % must equal HOME in the sketch
 
 % 1. smooth move to the first pose
 for a = linspace(0,1,150)
