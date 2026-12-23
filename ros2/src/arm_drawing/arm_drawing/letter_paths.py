@@ -158,3 +158,43 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
         raise ValueError(f"Unsupported letter: {letter}")
 
     return [points]
+
+def build_execution_sequence(strokes):
+    """
+    Execute the entire letter as one continuous stroke.
+
+    Pen DOWN once at the beginning.
+    Pen UP once at the end.
+    """
+
+    if not strokes:
+        return []
+
+    if len(strokes) != 1:
+        raise ValueError(
+            "Letter must contain exactly one continuous stroke."
+        )
+
+    stroke = strokes[0]
+
+    if len(stroke) < 2:
+        raise ValueError("Stroke must contain at least 2 points.")
+
+    sequence = [
+        {
+            'action': 'MOVE_TO_START',
+            'point': stroke[0]
+        },
+        {
+            'action': 'PEN_DOWN'
+        },
+        {
+            'action': 'DRAW',
+            'points': stroke[1:]
+        },
+        {
+            'action': 'PEN_UP'
+        }
+    ]
+
+    return sequence
