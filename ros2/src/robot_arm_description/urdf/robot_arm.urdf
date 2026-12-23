@@ -337,7 +337,7 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower=""
+      lower="-0.2"
       upper="0.518"
       effort="50.0"
       velocity="5.0" />

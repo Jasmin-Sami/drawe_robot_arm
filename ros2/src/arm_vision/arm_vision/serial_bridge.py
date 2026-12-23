@@ -14,6 +14,7 @@ from sensor_msgs.msg import JointState
 import serial
 from trajectory_msgs.msg import JointTrajectory
 
+
 class SerialBridge(Node):
     def __init__(self):
         super().__init__('serial_bridge')
@@ -32,10 +33,9 @@ class SerialBridge(Node):
             'left_gear_joint',
         ]
 
-        # Your exact calibrated home positions and directions
+        # Starting home pose in radians
         self.home_rad = [0.0, 0.0, 1.047197, 1.396, 0.5061]
-        self.home_deg = [90.0, 90.0, 130.0, 10.0, 90.0]
-        # Flip sign to -1.0 for any joint that rotates opposite to URDF
+        # Reverse shoulder_joint (index 1) and gripper_joint (index 3)
         self.dir = [1.0, -1.0, 1.0, -1.0, 1.0]
 
         self.current_rad = list(self.home_rad)
@@ -87,7 +87,7 @@ class SerialBridge(Node):
             callback_group=self.cb_group,
         )
 
-        # Send initial calibrated home pose once on startup
+        # Send initial home pose once on startup
         self.send_to_arduino()
         self.get_logger().info('SerialBridge ready (arm_controller & gripper_controller action servers active).')
 
@@ -101,8 +101,7 @@ class SerialBridge(Node):
         angles_deg = []
         with self.lock:
             for i in range(len(self.joints)):
-                delta_deg = math.degrees(self.current_rad[i] - self.home_rad[i])
-                deg_raw = self.home_deg[i] + self.dir[i] * delta_deg
+                deg_raw = self.dir[i] * math.degrees(self.current_rad[i]) + 90.0
                 if deg_raw < 0.0 or deg_raw > 180.0:
                     self.get_logger().warning(
                         f'{self.joints[i]} clamped: raw={deg_raw:.1f} deg',
@@ -110,7 +109,6 @@ class SerialBridge(Node):
                     )
                 deg = max(0.0, min(180.0, deg_raw))
                 angles_deg.append(f'{deg:.2f}')
-                
 
         line = ','.join(angles_deg) + '\n'
         try:
@@ -129,7 +127,7 @@ class SerialBridge(Node):
                     idx = self.joints.index(name)
                     self.current_rad[idx] = float(pos)
         self.send_to_arduino()
-    
+
     def execute_trajectory(self, goal_handle):
         traj = goal_handle.request.trajectory
         joint_names = traj.joint_names
@@ -156,7 +154,7 @@ class SerialBridge(Node):
 
             seg_duration = max(target_t - prev_t, 1e-6)
 
-            # Stream smoothly at 50 Hz (0.02 s) like MATLAB's run_arm.m
+            # Stream smoothly at 50 Hz (0.02 s)
             while True:
                 if goal_handle.is_cancel_requested:
                     goal_handle.canceled()
