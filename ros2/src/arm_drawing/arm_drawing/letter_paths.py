@@ -158,3 +158,27 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
         raise ValueError(f"Unsupported letter: {letter}")
 
     return [points]
+
+
+def build_execution_sequence(strokes):
+    """Convert a list of letter strokes into ordered drawing actions."""
+    actions = []
+    for stroke in strokes:
+        if not stroke:
+            continue
+        actions.append({
+            'action': 'MOVE_TO_START',
+            'point': stroke[0],
+        })
+        actions.append({
+            'action': 'PEN_DOWN',
+        })
+        if len(stroke) > 1:
+            actions.append({
+                'action': 'DRAW',
+                'points': stroke[1:],
+            })
+        actions.append({
+            'action': 'PEN_UP',
+        })
+    return actions

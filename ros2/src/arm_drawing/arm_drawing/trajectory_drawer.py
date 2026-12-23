@@ -76,7 +76,7 @@ LETTER_HEIGHT_MM = 80.0
 # TCP height when the pen touches the paper.
 # This value is measured relative to base_link, in meters.
 # It is a default value until a new value arrives from Computer Vision.
-PAPER_Z_M = 0
+PAPER_Z_M = 0.0
 
 
 # Letters supported by the drawing system
@@ -1217,7 +1217,7 @@ class TrajectoryDrawer(Node):
             'rotating_base_joint': 0.0,
             'shoulder_joint': 0.0,
             'forearm_joint': 1.047197,
-            'gripper_joint': 1.57
+            'gripper_joint': 1.396
         }
 
         # Build joint constraints for MoveIt
