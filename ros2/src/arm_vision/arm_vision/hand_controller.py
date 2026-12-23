@@ -12,6 +12,7 @@ from builtin_interfaces.msg import Duration
 from cv_bridge import CvBridge
 import cv2
 import mediapipe as mp
+import json
 
 from tf2_ros import Buffer, TransformListener, TransformException
 
@@ -85,6 +86,9 @@ class HandController(Node):
             min_detection_confidence=0.7,
             min_tracking_confidence=0.6,
         )
+        
+        self.face_overlay = None
+        self.face_overlay_time = 0.0
 
         # Publishers
         self.joint_pub = self.create_publisher(JointTrajectory, JOINT_CMD_TOPIC, 10)
@@ -104,6 +108,10 @@ class HandController(Node):
         )
         self.state_subscription = self.create_subscription(
             String, '/task/state', self.task_change_callback, 10
+        )
+        
+        self.face_overlay_sub = self.create_subscription(
+            String, '/face_id/overlay', self.face_overlay_callback, 10
         )
 
         self.state = None
@@ -301,6 +309,25 @@ class HandController(Node):
         self.joint_pub.publish(traj)
 
     def draw_hud(self, frame, label, vel):
+        now = self.get_clock().now().nanoseconds * 1e-9
+        if self.face_overlay is not None and (now - self.face_overlay_time) < 1.0:
+            fx = self.face_overlay['x']
+            fy = self.face_overlay['y']
+            fw = self.face_overlay['w']
+            fh = self.face_overlay['h']
+            fname = self.face_overlay['name']
+            fscore = self.face_overlay['score']
+            fcolor = (0, 255, 0) if self.face_overlay['known'] else (0, 0, 255)
+            cv2.rectangle(frame, (fx, fy), (fx + fw, fy + fh), fcolor, 2)
+            cv2.putText(
+                frame,
+                f"{fname} ({fscore:.2f})",
+                (fx, max(fy - 10, 20)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                fcolor,
+                2,
+            )
         h, w = frame.shape[:2]
         left_x = int(w * (0.5 - self.deadzone / 2))
         right_x = int(w * (0.5 + self.deadzone / 2))
@@ -455,6 +482,16 @@ class HandController(Node):
             lm[4].y < lm[5].y - 0.05
         )
         return four_fingers_curled and thumb_up
+    
+    def face_overlay_callback(self, msg):
+        if not msg.data:
+            self.face_overlay = None
+            return
+        try:
+            self.face_overlay = json.loads(msg.data)
+            self.face_overlay_time = self.get_clock().now().nanoseconds * 1e-9
+        except json.JSONDecodeError:
+            self.face_overlay = None
 
 
 def main(args=None):
