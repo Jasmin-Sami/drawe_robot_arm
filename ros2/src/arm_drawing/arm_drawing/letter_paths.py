@@ -1,5 +1,6 @@
 import math
 
+
 def get_letter_strokes(letter, width=35.0, height=50.0):
     """
     Generate drawing strokes for a letter.
@@ -19,18 +20,26 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
     if width <= 0 or height <= 0:
         raise ValueError("Width and height must be positive.")
 
+    # ==========================================
+    # LETTER M
+    # ==========================================
     if letter == 'M':
+
         return [
             [
                 (0.0, 0.0),
                 (0.0, height),
-                (width / 2.0, height * 0.55),
+                (width * 0.50, height * 0.62),
                 (width, height),
                 (width, 0.0)
             ]
         ]
 
+    # ==========================================
+    # LETTER O
+    # ==========================================
     elif letter == 'O':
+
         points = []
 
         center_x = width / 2.0
@@ -39,9 +48,10 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
         radius_x = width / 2.0
         radius_y = height / 2.0
 
-        number_of_points = 40
+        number_of_points = 60
 
         for i in range(number_of_points + 1):
+
             angle = 2.0 * math.pi * i / number_of_points
 
             x = center_x + radius_x * math.cos(angle)
@@ -51,72 +61,108 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
 
         return [points]
 
+    # ==========================================
+    # LETTER K
+    # ==========================================
     elif letter == 'K':
+
+        middle_y = height * 0.50
+
         return [
+
+            # Main vertical line
             [
                 (0.0, 0.0),
                 (0.0, height)
             ],
+
+            # Upper diagonal
             [
-                (0.0, height / 2.0),
-                (width, height)
+                (0.0, middle_y),
+                (width * 0.72, height * 0.88)
             ],
+
+            # Lower diagonal
             [
-                (0.0, height / 2.0),
-                (width, 0.0)
+                (0.0, middle_y),
+                (width * 0.72, height * 0.12)
             ]
+
         ]
 
+    # ==========================================
+    # LETTER A
+    # ==========================================
     elif letter == 'A':
+
         return [
+
+            # Two main diagonal lines
             [
                 (0.0, 0.0),
                 (width / 2.0, height),
                 (width, 0.0)
             ],
+
+            # Wider horizontal bar
             [
-                (width * 0.2, height * 0.4),
-                (width * 0.8, height * 0.4)
+                (width * 0.15, height * 0.40),
+                (width * 0.85, height * 0.40)
             ]
+
         ]
 
+    # ==========================================
+    # LETTER J
+    # ==========================================
     elif letter == 'J':
-        # Stroke 1: Top horizontal line
+
+        # Top horizontal line
         top_stroke = [
-            (0.0, height),
+            (width * 0.20, height),
             (width, height)
         ]
 
-        # Stroke 2: Vertical stem that continues into a rounded hook
-        stem_x = width * 0.68
+        # Smooth J hook using a cubic Bezier curve
+        #
+        # The vertical stem starts at the top-right
+        # and continues downward before curving left.
+        
+        p0 = (width, height)
+        p1 = (width, height * 0.25)
+        p2 = (width * 0.80, 0.0)
+        p3 = (width * 0.35, height * 0.08)
 
-        radius_x = width * 0.25
-        radius_y = height * 0.25
+        points = []
 
-        center_x = stem_x - radius_x
-        center_y = radius_y
+        number_of_points = 60
 
-        points = [
-            (stem_x, height),
-            (stem_x, center_y)
-        ]
+        for i in range(number_of_points + 1):
 
-        # Elliptical arc: starts at the stem, goes under the letter and
-        # ends going up on the left side (200 degrees of rotation).
-        number_of_points = 40
-        sweep = math.radians(200)
+            t = i / number_of_points
 
-        for i in range(1, number_of_points + 1):
-            angle = -sweep * i / number_of_points
+            one_minus_t = 1.0 - t
 
-            x = center_x + radius_x * math.cos(angle)
-            y = center_y + radius_y * math.sin(angle)
+            x = (
+                one_minus_t**3 * p0[0]
+                + 3 * one_minus_t**2 * t * p1[0]
+                + 3 * one_minus_t * t**2 * p2[0]
+                + t**3 * p3[0]
+            )
+
+            y = (
+                one_minus_t**3 * p0[1]
+                + 3 * one_minus_t**2 * t * p1[1]
+                + 3 * one_minus_t * t**2 * p2[1]
+                + t**3 * p3[1]
+            )
 
             points.append((x, y))
-        
+
         return [top_stroke, points]
-        
+
     else:
+
         raise ValueError(f"Unsupported letter: {letter}")
 
 
