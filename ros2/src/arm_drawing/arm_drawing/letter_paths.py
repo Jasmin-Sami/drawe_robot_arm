@@ -50,24 +50,33 @@ def get_letter_strokes(letter, width=35.0, height=50.0):
     # ==========================================
     elif letter == 'K':
 
-        middle = (0.0, height * 0.50)
+        # middle = (0.0, height * 0.50)
 
+        # points = [
+        #     # Vertical line: bottom to top
+        #     (0.0, 0.0),
+        #     (0.0, height),
+
+        #     # Return along the same vertical line
+        #     middle,
+
+        #     # Upper diagonal
+        #     (width * 0.68, height * 0.88),
+
+        #     # Return to the same middle junction
+        #     middle,
+
+        #     # Lower diagonal
+        #     (width * 0.68, height * 0.12)
+        # ]
+        #
         points = [
-            # Vertical line: bottom to top
-            (0.0, 0.0),
-            (0.0, height),
-
-            # Return along the same vertical line
-            middle,
-
-            # Upper diagonal
-            (width * 0.68, height * 0.88),
-
-            # Return to the same middle junction
-            middle,
-
-            # Lower diagonal
-            (width * 0.68, height * 0.12)
+            (0.0, 100.0),   # 2: (-0.250, -0.030)
+            (0.0, 0.0),     # 3: (-0.150, -0.030)
+            (0.0, 50.0),    # 4: (-0.200, -0.030)
+            (60.0, 100.0),  # 5: (-0.250,  0.030)
+            (0.0, 50.0),    # 6: (-0.030,  0.030)
+            (60.0, 0.0),    # 7: (-0.150,  0.030)
         ]
 
     # ==========================================
