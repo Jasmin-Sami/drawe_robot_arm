@@ -1,17 +1,8 @@
 \contentsline {section}{\numberline {1}Design}{3}{section.1}%
-\contentsline {subsection}{\numberline {1.1}Design Requirements}{3}{subsection.1.1}%
-\contentsline {subsection}{\numberline {1.2}Mechanical Design}{3}{subsection.1.2}%
-\contentsline {subsubsection}{\numberline {1.2.1}Base}{3}{subsubsection.1.2.1}%
-\contentsline {subsubsection}{\numberline {1.2.2}Links and Joints}{3}{subsubsection.1.2.2}%
-\contentsline {subsubsection}{\numberline {1.2.3}Gripper}{4}{subsubsection.1.2.3}%
-\contentsline {subsection}{\numberline {1.3}Actuator Selection}{4}{subsection.1.3}%
-\contentsline {subsection}{\numberline {1.4}Electronics}{4}{subsection.1.4}%
-\contentsline {section}{\numberline {2}System}{5}{section.2}%
-\contentsline {subsection}{\numberline {2.1}Kinematics}{5}{subsection.2.1}%
-\contentsline {subsection}{\numberline {2.2}MATLAB}{5}{subsection.2.2}%
-\contentsline {subsection}{\numberline {2.3}ROS}{5}{subsection.2.3}%
-\contentsline {section}{\numberline {3}Bonus}{6}{section.3}%
-\contentsline {subsection}{\numberline {3.1}Implementation}{6}{subsection.3.1}%
-\contentsline {subsection}{\numberline {3.2}Results}{6}{subsection.3.2}%
-\contentsline {section}{\numberline {4}Timeline}{6}{section.4}%
-\contentsline {section}{\numberline {5}Cost Budget}{7}{section.5}%
+\contentsline {section}{\numberline {2}System}{4}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Kinematics}{4}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}MATLAB}{4}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}ROS}{4}{subsection.2.3}%
+\contentsline {section}{\numberline {3}Bonus}{5}{section.3}%
+\contentsline {section}{\numberline {4}Timeline}{5}{section.4}%
+\contentsline {section}{\numberline {5}Cost Budget}{6}{section.5}%
