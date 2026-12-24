@@ -1,0 +1,8 @@
+\contentsline {section}{\numberline {1}Design}{3}{section.1}%
+\contentsline {section}{\numberline {2}System}{4}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Kinematics}{4}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}MATLAB}{4}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}ROS}{4}{subsection.2.3}%
+\contentsline {section}{\numberline {3}Bonus}{5}{section.3}%
+\contentsline {section}{\numberline {4}Timeline}{5}{section.4}%
+\contentsline {section}{\numberline {5}Cost Budget}{6}{section.5}%

@@ -1,0 +1,27 @@
+%% Full-page cover. Positions are measured from the top-left corner of the page.
+%% To swap the render, replace figures/robot_cutout.png (transparent background).
+\begin{titlepage}
+\begin{tikzpicture}[remember picture,overlay,shift={(current page.north west)}]
+  \node[anchor=north west,inner sep=0pt] at (0,0)
+    {\includegraphics[width=\paperwidth,height=\paperheight]{figures/cover_bg.jpg}};
+  % robot
+  \node[anchor=north,inner sep=0pt] at (0.5\paperwidth,-0.35in)
+    {\includegraphics[height=8.1in]{figures/robot_cutout.png}};
+  % title block
+  \node[anchor=base west,inner sep=0pt,text=white] at (0.65in,-9.1in)
+    {\fontsize{64}{70}\selectfont\bfseries\robotname};
+  \fill[vCrimson] (0.65in,-9.27in) rectangle (2.4in,-9.33in);
+  \node[anchor=base west,inner sep=0pt,text=white] at (0.65in,-9.63in)
+    {\Large\bfseries\projectsubtitle};
+  \node[anchor=base west,inner sep=0pt,text=white!85!vSlate] at (0.65in,-9.91in)
+    {\large\teamname, \university};
+  % team members
+  \node[anchor=north west,inner sep=0pt,text=white] at (0.65in,-10.13in)
+    {\footnotesize\renewcommand{\arraystretch}{1.15}%
+     \begin{tabular}{@{}p{2.4in}p{2.4in}p{2.1in}@{}}
+       Member 1 \quad 0000000 & Member 2 \quad 0000000 & Member 3 \quad 0000000 \\
+       Member 4 \quad 0000000 & Member 5 \quad 0000000 & Member 6 \quad 0000000
+     \end{tabular}};
+\end{tikzpicture}
+\end{titlepage}
+\setcounter{page}{2}
