@@ -34,9 +34,17 @@ class SerialBridge(Node):
         ]
 
         # Starting home pose in radians
-        self.home_rad = [0.0, 0.0, 1.047197, 1.396, 0.5061]
+        self.home_rad = [0.0, -0.36, 1.047197, 1.396, 0.5061]
         # Reverse shoulder_joint (index 1) and gripper_joint (index 3)
         self.dir = [1.0, -1.0, 1.0, -1.0, 1.0]
+        # Servo zero angles (deg) that put the real arm straight up (URDF 0 rad)
+        self.zero_deg = [90.0, 70.0, 90.0, 90.0, 90.0]
+
+        # Total reversal deadband in degrees (applied only on serial output)
+        self.backlash_deg = [4.0, 0.0, 0.0, 0.0, 0.0]
+        self.bl_ref_rad = list(self.home_rad)
+        self.bl_dir = [0.0] * len(self.joints)
+        self.bl_min_step_rad = 0.001  # ~0.06 deg threshold to latch direction
 
         self.current_rad = list(self.home_rad)
         self.lock = threading.Lock()
@@ -101,7 +109,15 @@ class SerialBridge(Node):
         angles_deg = []
         with self.lock:
             for i in range(len(self.joints)):
-                deg_raw = self.dir[i] * math.degrees(self.current_rad[i]) + 90.0
+                delta = self.current_rad[i] - self.bl_ref_rad[i]
+                if abs(delta) > self.bl_min_step_rad:
+                    self.bl_dir[i] = 1.0 if delta > 0.0 else -1.0
+                    self.bl_ref_rad[i] = self.current_rad[i]
+
+                offset_deg = self.bl_dir[i] * (self.backlash_deg[i] / 2.0)
+                deg_raw = self.zero_deg[i] + self.dir[i] * (
+                    math.degrees(self.current_rad[i]) + offset_deg
+                )
                 if deg_raw < 0.0 or deg_raw > 180.0:
                     self.get_logger().warning(
                         f'{self.joints[i]} clamped: raw={deg_raw:.1f} deg',

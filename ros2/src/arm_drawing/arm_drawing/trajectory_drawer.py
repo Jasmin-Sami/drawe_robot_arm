@@ -39,8 +39,8 @@ from arm_drawing.letter_paths import (
 # ======================================================
 
 # Letter dimensions in millimeters
-LETTER_WIDTH_MM = 100.0
-LETTER_HEIGHT_MM = 60.0
+LETTER_WIDTH_MM = 60.0
+LETTER_HEIGHT_MM = 100.0
 
 # Start positions regardless whether the start is computer vision or manual input
 START_X_M = -0.150  # Start positions regardless whether the start is computer vision or manual input
@@ -48,7 +48,7 @@ START_Y_M = -0.030
 
 # TCP height when the pen touches the paper (relative to base_link, meters).
 # Default value until a new value arrives on /hand_controller/paper_z.
-PAPER_Z_M = 0.088
+PAPER_Z_M = 0.083
 
 PEN_LIFT = 0.08  # in meters, and is the amount of height the pen takes to be considered lifted
 
@@ -465,7 +465,7 @@ class TrajectoryDrawer(Node):
 
         joint_targets = {
             'rotating_base_joint': 0.0,
-            'shoulder_joint': 0.0,
+            'shoulder_joint': -0.18,
             'forearm_joint': 1.047197,
             'gripper_joint': 1.396,
         }
