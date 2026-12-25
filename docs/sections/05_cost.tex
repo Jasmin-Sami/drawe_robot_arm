@@ -1,12 +1,38 @@
-\clearpage
+
 \section{Cost Budget}
-Totals in \cref{tab:cost} are calculated automatically. Enter prices without commas.
-% Example values are zero: replace with your quantities and prices.
-\begin{costtable}{Bill of materials}{cost}
-  \costrow{Servo motors}{5}{0}
-  \costrow{Gripper servo}{1}{0}
-  \costrow{Microcontroller}{1}{0}
-  \costrow{Power supply}{1}{0}
-  \costrow{Manufactured parts (links, base, gripper)}{1}{0}
-  \costrow{Fasteners, bearings and wiring}{1}{0}
-\end{costtable}
+\Cref{tab:cost} lists the project expenses. The total of 2290~EGP was shared equally among the six team members, at about 380~EGP each.
+
+\begin{table}[H]\centering\vtabfont
+\caption{Project costs}\label{tab:cost}
+\begin{tblr}{colspec={X[l,m]Q[c,m,1.6cm]Q[c,m,3.2cm]Q[c,m,3.2cm]},hlines={vTableLine},vlines={vTableLine},
+  row{1}={bg=vTableHead,fg=white,font=\bfseries},row{Z}={bg=vTableSide!15,font=\bfseries}}
+Item & Qty & {Unit price (EGP)} & {Total (EGP)} \\
+SG90 micro servo, $180^\circ$ & 1 & 75 & 75 \\
+Servo extensions & -- & -- & 100 \\
+Power supply (5~V, 10~A) and other small items & -- & -- & 430 \\
+MG996 servo, $360^\circ$ & 1 & 200 & 200 \\
+MG995 servo, $180^\circ$ & 3 & 200 & 600 \\
+PCA9685 servo driver & 1 & 190 & 190 \\
+Screws and nuts & -- & -- & 120 \\
+Spray paint & 1 & 50 & 50 \\
+3D printing & 2 & -- & 525 \\
+\SetCell[c=3]{r} Total & & & 2290 \\
+\end{tblr}
+\end{table}
+
+% ===== REFERENCES (cited in the Hardware subsection) =====
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{References}
+\begin{thebibliography}{99}
+\bibitem{nxp} NXP Semiconductors, \emph{PCA9685 product data sheet}, Rev.~4, 2015. \url{https://nxp.com/docs/en/data-sheet/PCA9685.pdf}
+\bibitem{ada} Adafruit, \emph{16-Channel PWM/Servo Driver guide}. \url{https://learn.adafruit.com/16-channel-pwm-servo-driver}
+\bibitem{mgdata} Servo Database, \emph{TowerPro MG995}. \url{https://servodatabase.com/servo/towerpro/mg995}
+\bibitem{mgforum} Arduino Forum, \emph{Servos for robotic arm}. \url{https://forum.arduino.cc/t/servos-for-robotic-arm/368858}
+\bibitem{sgdata} Codrey Electronics, \emph{SG90 servo with Raspberry Pi Pico}. \url{https://www.codrey.com/?p=9664}
+\bibitem{mgsheet} Soldered, \emph{Servo Motor TowerPro MG995 data sheet}. \url{https://www.mouser.lt/datasheet/3/5900/1/555095.pdf}
+\bibitem{sgproto} ProtoSupplies, \emph{Servo Motor Micro SG90}. \url{https://protosupplies.com/product/servo-motor-micro-sg90/}
+\bibitem{cr} SparkFun, \emph{Hobby Servo Tutorial}. \url{https://learn.sparkfun.com/tutorials/hobby-servo-tutorial/a-handful-of-distinctions}
+\bibitem{toolbox} P. Corke, \emph{Robotics Toolbox for MATLAB}. \url{https://petercorke.com/toolboxes/robotics-toolbox/}
+\bibitem{book} P. Corke, \emph{Robotics, Vision and Control}, Springer.
+\end{thebibliography}

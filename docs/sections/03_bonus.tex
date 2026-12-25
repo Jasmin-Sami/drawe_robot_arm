@@ -1,3 +1,21 @@
-\clearpage
-\section{Bonus}
 
+\section{Bonus: Computer Vision}
+\emergencystretch=3em
+
+Two vision tasks were implemented to interact with the arm: \textbf{hand gesture control} and \textbf{face recognition}. The hand controller lets the user choose the position from which the arm starts drawing. Face recognition identifies team members and uses the first letter of each person's name as the letter to be drawn.
+
+\subsection{Hand Gesture Controller}
+The \nolinkurl{hand_controller} node uses MediaPipe Hands to detect and track hand landmarks in the camera feed, enabling real-time gesture control. It operates only in the \texttt{HAND CONTROL} state. The number of raised fingers selects the joint: one for the base, two for the shoulder, three for the forearm and four for the gripper.
+
+The hand's horizontal position sets the direction and speed of motion, with a dead zone of 0.15, a maximum angular velocity of 0.6~rad/s and a smoothing factor of 0.25 to reduce abrupt movements. The user can thus control each of the four joints independently to set the initial configuration. A closed fist stops the joint, and holding an open palm for two seconds toggles a control pause.
+
+Holding an OK gesture for two seconds locks the initial drawing position, pauses manual control and publishes the current tool center point (TCP) height on \nolinkurl{/hand_controller/paper_z}, with the lock status on \nolinkurl{/hand_controller/origin_locked}. The node sends joint commands through \nolinkurl{/arm_controller/joint_trajectory} and publishes an annotated feed on \nolinkurl{/hand_controller/debug_image} showing hand landmarks, joint information, TCP coordinates and face-recognition overlays.
+
+Once the position is locked, the task coordinator switches the system to the \texttt{FACE ID} state through \nolinkurl{/task/state}. Face recognition then starts processing camera frames, and the hand controller stops processing gestures.
+
+\subsection{Face Recognition Node}
+The \nolinkurl{face_recognition} node uses OpenCV's YuNet and SFace models to detect faces and identify team members by comparing facial features with stored reference images. If several faces are detected, it recognizes the largest one, using a cosine similarity threshold of 0.363 to separate known from unknown people.
+
+For reliability, an identity must be confirmed for four seconds before the node publishes the person's first letter on \nolinkurl{/face_id/letter}. It then publishes \nolinkurl{True} on \nolinkurl{/face_id/face_detected}, signaling the task coordinator to start drawing that letter. Unknown people are published immediately as \nolinkurl{Unknown}, with the detection status reported on the same topic.
+
+The same identity is not published again while that face remains continuously detected. Annotated frames on \nolinkurl{/face_id/debug_image} show \textbf{green boxes} for recognized people, \textbf{red boxes} for unknown people and \textbf{a progress bar} during confirmation. Face information is also shared on \nolinkurl{/face_id/overlay} for display in the hand controller's camera view.

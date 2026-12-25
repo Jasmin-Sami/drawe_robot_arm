@@ -1,42 +1,391 @@
-\clearpage
+
 \section{System}
-\todo{State that the system work has two independent parts: ROS and MATLAB.}
+\emergencystretch=3em
 
-\subsection{ROS}
-\todo{ROS version, node graph, topics, URDF and RViz/Gazebo.}
-\begin{lstlisting}[style=ros,caption={Minimal ROS 2 joint command publisher}]
-import rclpy
-from rclpy.node import Node
-from sensor_msgs.msg import JointState
+% TikZ styles for the drawing-system diagrams (template colours)
+\tikzset{
+  dbox/.style={draw=vSlate,rounded corners=2pt,fill=vSlate!6,thick,align=center,
+    minimum height=8mm,text width=3.0cm,font=\small,inner sep=3pt},
+  dmod/.style={dbox,fill=vSlate!18},
+  dmoveit/.style={dbox,draw=vCrimson,fill=vCrimson!14},
+  dnote/.style={draw=gray!70!black,dashed,rounded corners=3pt,fill=gray!6,align=left,font=\scriptsize,inner sep=4pt},
+  ddec/.style={draw=vCrimson,diamond,aspect=2.6,fill=vCrimson!6,thick,align=center,font=\footnotesize,inner sep=1pt,text width=2.5cm},
+  dterm/.style={draw=vInk,rounded corners=8pt,fill=gray!14,thick,align=center,font=\small,minimum height=7mm,inner sep=4pt,text width=3.6cm},
+  darr/.style={-{Stealth[length=2.2mm]},thick},
+  ddash/.style={-{Stealth[length=2.0mm]},thick,dashed,gray!70!black},
+  dlab/.style={font=\scriptsize\ttfamily,fill=white,inner sep=1pt,align=center}}
 
-class ArmCommander(Node):
-    def __init__(self):
-        super().__init__('arm_commander')
-        self.pub = self.create_publisher(JointState, 'joint_commands', 10)
-\end{lstlisting}
+\subsection{ROS 2}
 
-\subsection{MATLAB}
-\todo{Forward and inverse kinematics, workspace plot, simulation.}
+\subsubsection{Real-Time System Launch File}
+The \nolinkurl{vision_control_real.launch.py} file is the main entry point of the system. It launches all the ROS 2 subsystems with a single command, so the nodes do not have to be run individually. It also opens RViz alongside the camera display to visualize both the robot and the computer vision output.
 
-\subsubsection{Kinematics}
-Each joint transform follows the Denavit--Hartenberg convention, and the end-effector pose is
+Operation begins with the hand controller, which lets the user position the arm manually and set its initial configuration, particularly the starting height (Z-coordinate) above the drawing surface. The system then moves to face recognition, where a team member is identified and their initial is published. The drawing subsystem uses this letter to generate and execute the required trajectory. When the drawing is complete, the arm returns to its initial position, ending the mission.
+
+To support this sequence, the launch file initializes MoveIt 2 through \nolinkurl{main_real.launch.py} and starts the USB camera with the \nolinkurl{usb_cam} package at $1280 \times 720$ pixels and 30 FPS. It also launches the main vision and control nodes (\nolinkurl{hand_controller}, \nolinkurl{face_recognition}, \nolinkurl{jog_bridge} and \nolinkurl{cam_display}) and the drawing subsystem nodes (\nolinkurl{trajectory_drawer}, \nolinkurl{task_coordinator} and \nolinkurl{state_selector}). The trajectory drawer opens in a separate terminal so that it can still accept keyboard input. ROS 2 \nolinkurl{TimerAction} delays allow the main components to start before the task coordination nodes.
+
+\subsubsection{Drawing Logic and Software Architecture}
+The drawing system consists of three software modules, each with a single responsibility (\cref{tab:modules}). Together they turn a letter request into joint motion executed through MoveIt~2.
+
+\begin{table}[H]\centering\vtabfont
+\caption{Software modules of the drawing system}\label{tab:modules}
+\begin{tblr}{colspec={Q[l,m]Q[l,m]X[l,m]},hlines={vTableLine},vlines={vTableLine},
+  column{1}={bg=vTableSide,fg=white,font=\bfseries},row{1}={bg=vTableHead,fg=white,font=\bfseries}}
+Module & Type & Responsibility \\
+\nolinkurl{task_coordinator.py} & ROS 2 node & Holds the system state (HAND CONTROL, FACE ID, DRAWING) and publishes it on \texttt{/task/state}. Drawing is allowed only in the DRAWING state. \\
+\nolinkurl{letter_paths.py} & Python module & Generates each letter as one continuous stroke in millimeters, refines the path and builds the action sequence. \\
+\nolinkurl{trajectory_drawer.py} & ROS 2 node & Receives the letter request, converts the path to joint targets using inverse kinematics and executes it through MoveIt. \\
+\end{tblr}
+\end{table}
+
+\Cref{fig:structure} shows how the modules communicate.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[dbox/.append style={text width=3.7cm}]
+  \node[dbox]  (cv)      at (3.8,3.6)   {Computer Vision\\hand control, face ID};
+  \node[dmod]  (letters) at (11.4,3.6)  {Letter library\\{\footnotesize\texttt{letter\_paths.py}}};
+  \node[dmod]  (coord)   at (0,0)       {Task Coordinator\\{\footnotesize\texttt{task\_coordinator.py}}};
+  \node[dmod]  (draw)    at (7.6,0)     {Trajectory Drawer\\{\footnotesize\texttt{trajectory\_drawer.py}}};
+  \node[dmoveit] (moveit) at (15.2,0)   {MoveIt 2\\{\footnotesize\texttt{move\_group}}};
+  \node[dbox]  (arm)     at (15.2,-3.0) {Arm controller\\and servos};
+  \draw[darr] (cv.south west) -- node[dlab, left]{origin\_locked\\face\_detected} (coord.north);
+  \draw[darr] (cv.south east) -- node[dlab, right]{letter\\paper\_z} (draw.north);
+  \draw[darr] (coord.east) -- node[dlab, above]{/task/state} (draw.west);
+  \draw[darr] (draw.south west) -- ++(0,-1.5) -|
+        node[dlab, pos=.25, below]{/drawer/drawing\_complete} (coord.south);
+  \draw[darr] (draw.east) -- node[dlab, above]{MoveGroup, IK,\\ExecuteTrajectory} (moveit.west);
+  \draw[darr] (moveit.south) -- (arm.north);
+  \draw[darr] (letters.south west) -- node[dlab, right]{import} (draw.north east);
+\end{tikzpicture}}
+\caption{Software structure and messages exchanged between modules}\label{fig:structure}
+\end{figure}
+
+\Cref{fig:drawing_logic} shows the complete control logic for drawing one letter. Steps that call MoveIt are highlighted in crimson.
+
+\begin{figure}[p]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=5mm,
+    dbox/.append style={text width=5.6cm},dmod/.append style={text width=5.6cm},
+    dmoveit/.append style={text width=5.6cm},ddec/.append style={text width=3.0cm}]
+  \node[dterm] (start) {System start};
+  \node[dbox, below=of start] (inputs) {Letter request from keyboard or Computer Vision\\stored in the input queue};
+  \node[dmod, below=of inputs] (coord) {\texttt{task\_coordinator.py}\\publishes the state on \texttt{/task/state}};
+  \node[ddec, below=of coord] (state) {State = DRAWING?};
+  \node[dmod, below=8mm of state] (paths) {\texttt{letter\_paths.py}\\letter stroke and action sequence};
+  \node[dmoveit, below=of paths] (init) {\texttt{trajectory\_drawer.py}\\move to initial pose and start point\\(MoveGroup, IK, ExecuteTrajectory)};
+  \node[dbox, below=of init] (poses) {Map letter points to TCP targets in the base frame};
+  \node[dmoveit, below=of poses] (ik) {Sequential inverse kinematics\\\texttt{/compute\_ik}, seed = previous solution};
+  \node[dbox, below=of ik] (build) {Subdivide segments and time-stamp the joint trajectory};
+  \node[dmoveit, below=of build] (exec) {Execute the trajectory\\\texttt{/execute\_trajectory}};
+  \node[dbox, below=of exec] (complete) {Publish \texttt{/drawer/drawing\_complete}\\coordinator returns to HAND CONTROL};
+  \node[dterm, below=of complete] (end) {Wait for next letter};
+  \foreach \a/\b in {start/inputs,inputs/coord,coord/state,paths/init,init/poses,poses/ik,ik/build,build/exec,exec/complete,complete/end}
+    {\draw[darr] (\a) -- (\b);}
+  \draw[darr] (state) -- node[dlab, right]{yes} (paths);
+  \draw[darr] (state.west) -- ++(-1.6,0) |- node[dlab, pos=.2, left]{no} (coord.west);
+  \node[dnote, text width=4.2cm, right=1.4cm of coord] (stateinfo)
+    {\textbf{State transitions}\\[2pt]HAND CONTROL\\$\downarrow$ origin locked\\FACE ID\\$\downarrow$ face detected\\DRAWING\\$\downarrow$ drawing complete\\HAND CONTROL};
+  \draw[ddash] (stateinfo.west) -- (coord.east);
+  \node[dnote, text width=3.9cm, left=1.4cm of inputs] (queueinfo)
+    {\textbf{Input handling}\\[2pt]Keyboard and vision letters share one queue. The main loop takes a command only in the DRAWING state.};
+  \draw[ddash] (queueinfo.east) -- (inputs.west);
+  \node[dnote, text width=4.2cm, right=1.4cm of ik] (failinfo)
+    {\textbf{Failure handling}\\[2pt]If a MoveIt call or IK request fails, the letter is aborted. The completion signal is still published.};
+  \draw[ddash] (failinfo.west) -- (ik.east);
+  \node[dnote, text width=3.6cm, right=1.4cm of start] (legend)
+    {\tikz\node[dmoveit, minimum height=3mm, minimum width=5mm, text width=4mm]{};\ MoveIt interface};
+\end{tikzpicture}}
+\caption{Overall control logic for drawing one letter}\label{fig:drawing_logic}
+\end{figure}
+
+\paragraph{Task coordination.}
+The coordinator publishes its state every 0.5~s and again after every transition. The drawer ignores all letters unless the state is \texttt{DRAWING}. When drawing ends, the drawer publishes \nolinkurl{/drawer/drawing_complete} and the coordinator returns to HAND CONTROL.
+
+\subsubsection{Letter Trajectories}
+The \nolinkurl{letter_paths.py} file generates the paths that the arm follows to write the initials of recognized team members. It converts a given letter into a sequence of Cartesian coordinates for the pen held in the gripper. The coordinates are expressed in millimeters and fit a default drawing area 60~mm wide and 100~mm high. Five letters are currently supported: M, O, K, A and J.
+
+The main function, \nolinkurl{get_letter_strokes()}, takes the letter and the desired drawing width and height, converts the letter to uppercase and generates its path according to its shape:
+\begin{itemize}
+  \item M and K are defined by \textbf{manually specified points}.
+  \item O is generated from \textbf{an elliptical equation} sampled at 64 points.
+  \item J combines straight segments with an elliptical curve.
+  \item A consists of three main segments forming a triangle, plus a crossbar.
+\end{itemize}
+
+Each letter is a \emph{single continuous stroke}: the pen goes down once at the start and comes up once at the end. Three kinds of correction help the real arm draw cleaner shapes:
+\begin{itemize}
+  \item \textbf{Backlash compensation:} points are shifted along the direction of travel by half of the gear play (4~mm in $x$, 5~mm in $y$). The curved letters O and J use a smooth sign function.
+  \item \textbf{Corner dwell:} a point at a turn of $45^\circ$ or more is repeated twice, so the servos can settle before changing direction.
+  \item \textbf{Letter-specific changes:} O overshoots its start by 0.35~rad so that it closes despite backlash, the crossbar of A is extended by 12~mm, and K keeps its original six-point path.
+\end{itemize}
+
+The \nolinkurl{build_execution_sequence()} function converts each letter's continuous stroke into an ordered sequence of actions: \nolinkurl{MOVE_TO_START}, \nolinkurl{PEN_DOWN}, \nolinkurl{DRAW} and \nolinkurl{PEN_UP}. This keeps the pen in contact with the drawing surface throughout the trajectory.
+
+The \nolinkurl{trajectory_drawer} node connects this module to the arm controller and coordinates the drawing. Together, they turn the initial selected by face recognition into physical motion of the end effector.
+
+\subsubsection{MoveIt Interfaces}\label{sec:moveit}
+The drawer uses MoveIt in three places, always as a client of the \nolinkurl{move_group} node (\cref{fig:moveit}). The planner is not used for the letter itself: every pen position is solved with inverse kinematics, so the pen follows the letter path exactly and the drawer sets the timing. \Cref{tab:moveit} lists the interfaces.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[dmod, text width=3.4cm]    (A) at (0,0)    {Trajectory Drawer};
+  \node[dmoveit, text width=3.4cm] (B) at (6.6,0)  {MoveIt \texttt{move\_group}};
+  \node[dbox, text width=3.4cm]    (C) at (13.2,0) {Arm controller};
+  \foreach \n in {A,B,C}{\draw[dashed, gray] (\n.south) -- ++(0,-8.8);}
+  \draw[darr] (0,-1.3) -- node[dlab, above]{MoveGroup goal: joint targets} (6.6,-1.3);
+  \draw[darr] (6.6,-2.0) -- node[dlab, above]{plan and execute} (13.2,-2.0);
+  \draw[ddash] (6.6,-2.7) -- node[dlab, above]{result} (0,-2.7);
+  \begin{scope}[on background layer]
+    \node[draw=gray, dashed, rounded corners=3pt, fill=gray!6, inner sep=0pt,
+          minimum width=14.4cm, minimum height=2.5cm] (loop) at (6.6,-4.85) {};
+  \end{scope}
+  \node[dlab, anchor=north west, fill=none] at (loop.north west) {for every point of the letter};
+  \draw[darr] (0,-4.4) -- node[dlab, above]{GetPositionIK: pose + seed} (6.6,-4.4);
+  \draw[ddash] (6.6,-5.3) -- node[dlab, above]{joint solution} (0,-5.3);
+  \draw[darr] (0,-6.7) -- node[dlab, above]{ExecuteTrajectory: timed joint trajectory} (6.6,-6.7);
+  \draw[darr] (6.6,-7.4) -- node[dlab, above]{joint trajectory} (13.2,-7.4);
+  \draw[ddash] (6.6,-8.1) -- node[dlab, above]{result} (0,-8.1);
+  \node[font=\small\bfseries, anchor=east] at (-2.1,-2.0) {1. Initial pose};
+  \node[font=\small\bfseries, anchor=east] at (-2.1,-4.85) {2. IK};
+  \node[font=\small\bfseries, anchor=east] at (-2.1,-7.4) {3. Execution};
+\end{tikzpicture}}
+\caption{Interaction between the trajectory drawer and MoveIt}\label{fig:moveit}
+\end{figure}
+
+\begin{table}[H]\centering\vtabfont
+\caption{Interfaces used by the trajectory drawer}\label{tab:moveit}
+\begin{tblr}{colspec={Q[l,m]Q[l,m]X[l,m]},hlines={vTableLine},vlines={vTableLine},
+  column{1}={bg=vTableSide,fg=white,font=\bfseries},row{1}={bg=vTableHead,fg=white,font=\bfseries}}
+Interface & Type & Use \\
+\texttt{/move\_action} & MoveGroup action & Group \texttt{arm}; joint-space goal with $\pm0.01$~rad tolerance; velocity and acceleration scaling 0.1; MoveIt plans and executes. \\
+\texttt{/compute\_ik} & GetPositionIK service & Link \nolinkurl{tcp_link} in \nolinkurl{base_link}; target position with the start orientation; seeded with the previous solution; no collision check; 1~s timeout. Uses the KDL solver, configured for position-only IK. \\
+\nolinkurl{/execute_trajectory} & ExecuteTrajectory action & Sends the time-stamped joint trajectory to the arm controller. On the real arm, the serial bridge streams it to the servos. \\
+TF \texttt{base\_link} to \texttt{tcp\_link} & Transform & Current TCP pose at the start of each letter. \\
+\texttt{/joint\_states} & Topic & Current joint angles, used for the first trajectory point and first IK seed. \\
+\end{tblr}
+\end{table}
+
+\paragraph{Initial pose.}
+The \texttt{move\_arm()} function sends a joint-space goal to MoveGroup (base 0, shoulder $-0.18$, forearm 1.047 and wrist 1.396~rad). Then \nolinkurl{move_to_paper()} solves IK for the fixed start point $(-0.150,\,-0.030)$~m, lifted 0.08~m above the paper, and executes a two-point joint trajectory in 1.5~s.
+
+\subsubsection{Trajectory Construction}
+The drawer expands the actions into target points and solves IK sequentially. Each solution seeds the next, which keeps the joint motion continuous. Letter coordinates $(x,y)$ in millimeters are mapped to the robot base frame by
 \begin{equation}
-  \T{0}{n} = \T{0}{1}\,\T{1}{2}\cdots\T{n-1}{n}.
+X = x_0 - \frac{y}{1000}, \qquad Y = y_0 + \frac{x}{1000}, \qquad
+Z \in \{\,z_{\mathrm{paper}},\; z_{\mathrm{paper}} + z_{\mathrm{lift}}\,\},
+\end{equation}
+where $(x_0, y_0)$ is the TCP position at the start of drawing. The ``up'' direction of a letter is therefore $-X$ and ``right'' is $+Y$. The TCP orientation measured at the start is reused for every point, and the four joints are solved for position only. \Cref{fig:build} summarizes the process.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=5mm and 6mm]
+  \node[dmod, text width=2.5cm] (a1) {APPROACH};
+  \node[dmod, text width=3.1cm, right=of a1] (a2) {\footnotesize MOVE\_TO\_START};
+  \node[dmod, text width=2.5cm, right=of a2] (a3) {PEN\_DOWN};
+  \node[dmod, text width=2.5cm, right=of a3] (a4) {DRAW};
+  \node[dmod, text width=2.5cm, right=of a4] (a5) {PEN\_UP};
+  \foreach \a/\b in {a1/a2,a2/a3,a3/a4,a4/a5}{\draw[darr] (\a) -- (\b);}
+  \node[dbox, text width=2.1cm, below=1.7cm of a1, xshift=-0.9cm] (p1) {Subdivide to $\le 2.5$~mm};
+  \node[dbox, text width=2.1cm, right=of p1] (p2) {Letter $(x,y)$ to base frame $(X,Y,Z)$};
+  \node[dmoveit, text width=2.1cm, right=of p2] (p3) {IK request, seed = previous};
+  \node[dbox, text width=2.1cm, right=of p3] (p4) {Clip to joint limits};
+  \node[dbox, text width=2.1cm, right=of p4] (p5) {Time stamp from largest joint step};
+  \node[dbox, text width=2.1cm, right=of p5] (p6) {Append trajectory point};
+  \foreach \a/\b in {p1/p2,p2/p3,p3/p4,p4/p5,p5/p6}{\draw[darr] (\a) -- (\b);}
+  \begin{scope}[on background layer]
+    \node[draw, dashed, rounded corners=3pt, fill=gray!6, inner sep=7pt,
+          fit=(p1)(p2)(p3)(p4)(p5)(p6)] (frame) {};
+  \end{scope}
+  \node[dlab, anchor=south west, fill=none] at (frame.north west) {for every action};
+  \draw[thick] (a1.south) -- ++(0,-3mm) -| (a5.south);
+  \draw[darr] (a3.south) ++(0,-3mm) -- (a3.south |- frame.north);
+\end{tikzpicture}}
+\caption{Conversion of actions into a joint trajectory}\label{fig:build}
+\end{figure}
+
+Time stamps follow the joint motion, so larger joint steps take longer:
+\begin{equation}
+\Delta t_i = \max\!\left(0.05,\; \frac{\max_j \lvert q_{i,j} - q_{i-1,j} \rvert}{0.6}\right)\ \mathrm{s},
+\end{equation}
+with the first step fixed at 0.5~s. Joint values are clipped to $\pm1.5708$~rad with a 0.001~rad margin.
+
+\paragraph{Execution and hand-over.}
+The finished trajectory is sent to \nolinkurl{/execute_trajectory}, and the drawer waits for the result. Whether or not execution succeeds, the drawer then publishes \nolinkurl{/drawer/drawing_complete} and the coordinator returns to HAND CONTROL. \Cref{tab:params} lists the main parameters.
+
+\begin{table}[H]\centering\vtabfont
+\caption{Main drawing parameters}\label{tab:params}
+\begin{tblr}{colspec={Q[l,m]X[l,m]},hlines={vTableLine},vlines={vTableLine},
+  column{1}={bg=vTableSide,fg=white,font=\bfseries},row{1}={bg=vTableHead,fg=white,font=\bfseries}}
+Parameter & Value \\
+Letter size & $60 \times 100$~mm \\
+Start point (base frame) & $(-0.150,\,-0.030)$~m \\
+Paper height (TCP, default) & 0.083~m, updated from \nolinkurl{/hand_controller/paper_z} by computer vision \\
+Pen lift & 0.08~m \\
+Maximum point spacing & 2.5~mm \\
+Joint speed used for timing & 0.6~rad/s \\
+\end{tblr}
+\end{table}
+
+\subsubsection{Serial Bridge Node}
+The \nolinkurl{serial_bridge} node connects the ROS 2 control system to the Arduino through \nolinkurl{/dev/ttyACM0} at 115200 baud. It subscribes to \nolinkurl{/arm_controller/joint_trajectory} and \nolinkurl{/gripper_controller/joint_trajectory} to receive the desired joint positions in radians and converts them to servo angles in degrees. Direction multipliers, servo offsets and backlash compensation are applied before the commands are sent to the Arduino as comma-separated values.
+
+The node also publishes \nolinkurl{/joint_states} at 50~Hz, giving other ROS 2 components access to the commanded joint positions. In addition, it provides two \nolinkurl{FollowJointTrajectory} action servers, \nolinkurl{/arm_controller/follow_joint_trajectory} and \nolinkurl{/gripper_controller/follow_joint_trajectory}, which handle trajectory execution, waypoint interpolation and cancellation. Overall, the serial bridge is the interface between high-level ROS 2 control and Arduino-based actuation.
+
+\subsubsection{Simulation}
+Gazebo and RViz were used throughout development to simulate and visualize the arm. Trajectories could be previewed and evaluated before running them on the physical robot, which helped verify the planned motion and identify problems early.
+
+\FloatBarrier
+\subsection{MATLAB}
+The Peter Corke Robotics Toolbox for MATLAB was used to model the robot arm and study its motion~\cite{toolbox}. The joint distances were taken from the CAD model.
+
+\subsubsection{Robot Model}
+The arm has four revolute joints: base, shoulder, elbow and wrist. The gripper motor only opens and closes the jaws. When all joint angles are zero, the arm points straight up. \Cref{tab:dh} lists the Denavit--Hartenberg parameters~\cite{book}.
+
+\begin{table}[H]\centering\vtabfont
+\caption{Denavit--Hartenberg parameters and joint limits}\label{tab:dh}
+\begin{tblr}{colspec={X[l,m]X[c,m]X[c,m]X[c,m]X[c,m]X[c,m]},hlines={vTableLine},vlines={vTableLine},
+  column{1}={bg=vTableSide,fg=white,font=\bfseries},row{1}={bg=vTableHead,fg=white,font=\bfseries}}
+Joint & $d$ (mm) & $a$ (mm) & $\alpha$ & Offset & Limits \\
+1 Base & 83.5 & 0 & $90^\circ$ & $0$ & $\pm180^\circ$ \\
+2 Shoulder & 0 & 100 & $0$ & $90^\circ$ & $\pm90^\circ$ \\
+3 Elbow & 0 & 99.5 & $0$ & $0$ & $\pm90^\circ$ \\
+4 Wrist & 0 & 191 & $0$ & $0$ & $\pm90^\circ$ \\
+\end{tblr}
+\end{table}
+
+\subsubsection{Forward Kinematics}
+Forward kinematics calculates the gripper position from the joint angles. For joint angles of $30^\circ$, $-30^\circ$, $-45^\circ$ and $-30^\circ$, the gripper is at $X = 286.3$, $Y = 165.3$ and $Z = 146.4$~mm (\cref{fig:fk}).
+
+\begin{figure}[H]\centering
+\safeimg[0.6\linewidth]{fk.png}
+\caption{Forward kinematics pose}\label{fig:fk}
+\end{figure}
+
+\subsubsection{Inverse Kinematics}
+Inverse kinematics finds the joint angles needed to reach a given point. The target was $X = 200$, $Y = 100$ and $Z = 150$~mm (\cref{fig:ik}). The solution was checked by substituting the angles back into forward kinematics. More than one set of angles can reach the same point.
+
+\begin{figure}[H]\centering
+\safeimg[0.6\linewidth]{ik.png}
+\caption{Robot reaching the target point}\label{fig:ik}
+\end{figure}
+
+\subsubsection{Workspace}
+The workspace is the set of all points that the gripper can reach. It was estimated by sampling 30\,000 random sets of joint angles within the joint limits and plotting each gripper position. Points below or inside the base were removed. The arm reaches about 390~mm horizontally and 474~mm vertically (\cref{fig:workspace}). The analysis does not check for collisions between links.
+
+\begin{figure}[H]\centering
+\safeimg[\linewidth]{workspace.png}
+\caption{Workspace points and side profile}\label{fig:workspace}
+\end{figure}
+
+\subsubsection{MATLAB and MoveIt Comparison}
+During real-world testing, the letters drawn by the ROS 2 system did not match the intended shapes. Because the MATLAB implementation had successfully traced the desired letters in simulation, it was used as a reference. The waypoints of each letter were then calibrated individually in the ROS 2 system, through repeated testing and adjustment, until the physical arm drew the intended shapes.
+
+\subsection{Simscape Simulation}
+A Simscape Multibody model, \nolinkurl{draw_e_traj.slx}, simulates the whole arm writing the letters before they are run on the real one. The arm was built from its URDF and STL meshes, with gravity set to \SI{9.81}{\metre\per\second\squared}. \Cref{fig:simscape} shows the model at the start position.
+
+\begin{figure}[H]\centering
+\safeimg[\linewidth]{simscape_model.png}
+\caption{Simulink model of the trajectory, inverse kinematics and Simscape arm}\label{fig:simscape}
+\end{figure}
+
+The signal passes through the model in four steps:
+\begin{itemize}
+  \item \textbf{Trajectory:} a cubic polynomial block moves through 45 waypoints, \SI{2}{\second} apart (\SI{88}{\second} in total). The velocity is zero at each waypoint, so the pen moves in straight lines and stops at every point.
+  \item \textbf{Inverse kinematics:} the Levenberg--Marquardt solver finds the joint angles that place \nolinkurl{tcp_link} on each point. It enforces the joint limits and weights position only, not orientation.
+  \item \textbf{Simscape arm:} the joints follow these angles (motion input, computed torque). The gripper follows a separate signal that closes it after the start and opens it at the end.
+  \item \textbf{Check and logging:} the measured joint angles are fed to a Get Transform block, which confirms the TCP position, and are logged to \nolinkurl{qLog} every \SI{0.02}{\second}.
+\end{itemize}
+
+\paragraph{Letter waypoints.}
+The script \nolinkurl{trajectory.m} draws M, J, K, O and A, \SI{60}{\milli\metre} wide and \SI{100}{\milli\metre} high, one after another at the same place (\cref{fig:waypoints}). The arm returns to the start position between letters. The pen is at $z = \SI{0.088}{\metre}$ when drawing and \SI{0.168}{\metre} when raised, and the script stops if any point falls outside the A4 sheet. With four waypoints around it, O is drawn as a diamond.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[x=1.35cm,y=2.1cm,every path/.style={line join=round}]
+  \newcommand{\stroke}[3]{\begin{scope}[shift={(#1,0)}]
+    \draw[vSlate,very thick] plot[mark=*,mark size=1.4pt,mark options={fill=vCrimson,draw=vCrimson}] coordinates {#3};
+    \node[font=\small\bfseries] at (0.5,-0.2) {#2};\end{scope}}
+  \stroke{0}{M}{(0,0) (0,1) (0.5,0.5) (1,1) (1,0)}
+  \stroke{2}{J}{(1,1) (1,0.2) (0.7,0) (0.2,0) (0,0.3)}
+  \stroke{4}{K}{(0,1) (0,0) (0,0.5) (1,1) (0,0.5) (1,0)}
+  \stroke{6}{O}{(0.5,1) (0,0.5) (0.5,0) (1,0.5) (0.5,1)}
+  \stroke{8}{A}{(0,0) (0.5,1) (1,0) (0.8,0.4) (0.2,0.4) (0,0)}
+\end{tikzpicture}
+\caption{Planned waypoints of the five letters}\label{fig:waypoints}
+\end{figure}
+
+\subsection{Arduino Connection}
+The simulated motion is replayed on the real arm over USB. MATLAB converts the logged joint angles to servo angles and streams them to the Arduino, which drives the servos through the PCA9685 board over I2C (\cref{fig:link}).
+
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=18mm,dbox/.append style={text width=2.7cm},dmod/.append style={text width=2.7cm}]
+  \node[dbox] (sim) {Simscape\\{\footnotesize\texttt{qLog}}};
+  \node[dmod, right=of sim] (ang) {\footnotesize\texttt{servo\_angles.m}};
+  \node[dmod, right=of ang] (run) {\footnotesize\texttt{run\_arm.m}\\\texttt{send.m}};
+  \node[dmod, right=of run] (ard) {Arduino\\{\footnotesize\texttt{arm\_firmware.ino}}};
+  \node[dbox, right=of ard] (pca) {PCA9685\\and 5 servos};
+  \draw[darr] (sim) -- node[dlab,above]{rad} (ang);
+  \draw[darr] (ang) -- node[dlab,above]{deg} (run);
+  \draw[darr] ([yshift=2mm]run.east) -- node[dlab,above]{angles} ([yshift=2mm]ard.west);
+  \draw[ddash] ([yshift=-2mm]ard.west) -- node[dlab,below]{K} ([yshift=-2mm]run.east);
+  \draw[darr] (ard) -- node[dlab,above]{I2C} (pca);
+\end{tikzpicture}}
+\caption{Link between the simulation and the real arm}\label{fig:link}
+\end{figure}
+
+\paragraph{Angle conversion.}
+The script \nolinkurl{servo_angles.m} resamples the log at \SI{50}{\hertz}. For the four arm joints, the servo angle $s$ is found from the model angle $q$ (in degrees) using a direction $d = \pm1$ and an offset $o$:
+\begin{equation}
+s = d\,q + o
+\end{equation}
+The gripper is mapped linearly from $-5^\circ$ to $20^\circ$ in the model to $70^\circ$ (closed) to $110^\circ$ (open) at the servo. The script plots every joint against its limits, warns about values outside them or outside $0$--$180^\circ$, and then clamps the servo angles. \Cref{tab:calib} lists the settings.
+
+\begin{table}[H]\centering\vtabfont
+\caption{Servo calibration and firmware limits}\label{tab:calib}
+\begin{tblr}{colspec={X[l,m]X[c,m]X[c,m]X[c,m]X[c,m]X[c,m]},hlines={vTableLine},vlines={vTableLine},
+  column{1}={bg=vTableSide,fg=white,font=\bfseries},row{1}={bg=vTableHead,fg=white,font=\bfseries}}
+Joint & Channel & Direction & Offset & Limits & Home \\
+Base & 0 & $+1$ & $90^\circ$ & 0 to $180^\circ$ & $90^\circ$ \\
+Shoulder & 1 & $-1$ & $70^\circ$ & 10 to $170^\circ$ & $70^\circ$ \\
+Forearm & 2 & $+1$ & $90^\circ$ & 10 to $170^\circ$ & $90^\circ$ \\
+Wrist & 3 & $-1$ & $90^\circ$ & 0 to $170^\circ$ & $0^\circ$ \\
+Gripper & 4 & \SetCell[c=2]{c} linear map & & 20 to $160^\circ$ & $110^\circ$ \\
+\end{tblr}
+\end{table}
+
+\paragraph{Serial protocol.}
+The link runs at 115200 baud. Each command is one line of five comma-separated angles in the order of \cref{tab:calib}. The Arduino replies \texttt{K} when the angles are applied, or \texttt{ERR} if it did not receive five values. MATLAB waits for this reply before sending the next line, and stops if none arrives within \SI{6}{\second}.
+
+\paragraph{Firmware.}
+At start-up the sketch checks for the PCA9685 at address \texttt{0x40}, sets \SI{50}{\hertz} PWM, moves the servos to home one at a time and sends \texttt{READY}. For each command it applies the joint limits and changes each angle by at most $3^\circ$, which prevents sudden jumps. The angle is then written as a pulse width:
+\begin{equation}
+t_{\mathrm{pulse}} = 500 + \frac{2000\,s}{180}~\unit{\micro\second}
 \end{equation}
 
-\begin{vtabplain}{Denavit--Hartenberg parameters}{dh}{5}
-  \vhead Joint $i$ & $\theta_i$ & $d_i$ & $a_i$ & $\alpha_i$ \rr
-  1 & $q_1$ & \tbd & \tbd & \tbd \rr
-  2 & $q_2$ & \tbd & \tbd & \tbd \rr
-  3 & $q_3$ & \tbd & \tbd & \tbd \rr
-\end{vtabplain}
+\paragraph{Run sequence.}
+After \texttt{READY}, \nolinkurl{run_arm.m} moves smoothly from home to the first pose in 150 steps, plays the path in real time, and returns home in the same way.
 
-\subsubsection{Code}
-\begin{lstlisting}[style=matlab,caption={DH transform for one joint}]
-function T = dh(theta, d, a, alpha)
-  T = [cos(theta) -sin(theta)*cos(alpha)  sin(theta)*sin(alpha) a*cos(theta);
-       sin(theta)  cos(theta)*cos(alpha) -cos(theta)*sin(alpha) a*sin(theta);
-       0           sin(alpha)             cos(alpha)            d;
-       0           0                      0                     1];
-end
+\subsection{Code Repository}
+A GitHub repository was created to centralize all the files, packages and resources developed during the project. It gives every team member easy access to the system, supports collaboration and keeps development consistent. It also archives the work, reducing the risk of losing important files and making future changes easier. \Cref{fig:repository} shows its structure.
+
+\begin{figure}[H]
+\begin{lstlisting}[style=bash,language={}]
+robot_arm_repo/
+|-- arduino/            # Arduino firmware, pinouts and related files
+|-- cad/                # Raw SOLIDWORKS assembly files
+|-- matlab_simscape/    # Simscape Multibody models, Simulink controllers, scripts
+`-- ros2/               # ros2_control configurations and trajectory controllers
+    `-- src/
+        |-- arm_drawing/            # Drawing and mission coordination
+        |-- arm_vision/             # Vision nodes for hand gestures and OCR
+        |-- moveit_config/          # Generated and customized MoveIt 2 config
+        `-- robot_arm_description/  # URDF, Xacro, meshes (STL/DAE), launch files
 \end{lstlisting}
+\caption{Robot arm repository structure}\label{fig:repository}
+\end{figure}

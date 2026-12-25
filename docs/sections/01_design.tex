@@ -1,1 +1,92 @@
 \section{Design}
+\emergencystretch=3em
+
+\subsection{Draw-E Robotic Arm}
+Draw-E is a four-degree-of-freedom (4-DOF) robotic arm that combines cost-effective materials and manufacturing techniques. Its links are made primarily of wood, while the base and gripper are 3D printed because of their complex geometry and specific functional requirements. This hybrid approach balances structural performance, design flexibility and manufacturing cost.
+
+The base consists of two main components: a \textbf{stator} and a \textbf{rotating base (rotor)}. The stator provides a fixed support and securely houses the base servo motor. This servo drives the rotor about the Z-axis (yaw), giving the arm its first degree of freedom.
+
+The rotating base also carries the second servo motor, which rotates the first link about the Y-axis (pitch) and provides the second degree of freedom. The third and fourth servo motors are mounted further along the arm. They rotate the remaining links about their respective pitch axes, providing the third and fourth degrees of freedom and allowing the arm to adjust its reach and end-effector orientation.
+
+Finally, an additional SG90 micro servo opens and closes the gripper to grasp and release objects. In this application, the gripper is designed specifically to hold a pen for drawing.
+
+Draw-E therefore has \textbf{four degrees of freedom for positioning and orientation}, plus an independently actuated gripper. \Cref{fig:assembly} shows the assembled design.
+
+\begin{figure}[H]
+  \centering
+  \safeimg[0.5\linewidth]{robot_arm.png}
+  \caption{Assembly render}\label{fig:assembly}
+\end{figure}
+
+\subsection{Hardware}
+% ---- Hardware numbers: change them here only ----
+\newcommand{\NumBig}{4}       % number of MG995R servos
+\newcommand{\NumSmall}{1}     % number of SG90 servos
+\newcommand{\IdleBig}{0.01}   % A, per servo
+\newcommand{\IdleSmall}{0.01}
+\newcommand{\RunBig}{0.8}
+\newcommand{\RunSmall}{0.25}
+\newcommand{\StallBig}{1.8}
+\newcommand{\StallSmall}{0.65}
+\newcommand{\Margin}{1.2}     % 20 percent safety margin
+\newcommand{\Volt}{6}         % V, servo supply
+% ---- calculated automatically ----
+\newcommand{\IdleTotal}{\fpeval{round(\NumBig*\IdleBig+\NumSmall*\IdleSmall,2)}}
+\newcommand{\RunTotal}{\fpeval{round(\NumBig*\RunBig+\NumSmall*\RunSmall,2)}}
+\newcommand{\StallTotal}{\fpeval{round(\NumBig*\StallBig+\NumSmall*\StallSmall,2)}}
+\newcommand{\SupplyMin}{\fpeval{round(\Margin*(\NumBig*\StallBig+\NumSmall*\StallSmall),2)}}
+\newcommand{\PowerMin}{\fpeval{round(\Volt*\Margin*(\NumBig*\StallBig+\NumSmall*\StallSmall),1)}}
+
+Servo motors drive the robotic arm. Larger MG995R servos move the base and the arm joints, and a small SG90 servo operates the gripper. A PCA9685 board generates the control signals for all of them.
+
+\subsubsection{Joint Configuration}
+\Cref{tab:joints} shows the role of each servo and why it was chosen.
+
+\begin{table}[H]\centering\vtabfont
+\caption{Servo used at each joint}\label{tab:joints}
+\begin{tblr}{colspec={Q[l,m]Q[l,m]Q[c,m]X[l,m]},hlines={vTableLine},vlines={vTableLine},
+  column{1}={bg=vTableSide,fg=white,font=\bfseries},row{1}={bg=vTableHead,fg=white,font=\bfseries}}
+Joint & Servo & Range & Purpose and reason \\
+Joint 1 (base) & MG995R & $360^\circ$ & Turns the whole arm so that it can work on all sides. \\
+Joints 2 to 4 (arm) & MG995R & $180^\circ$ & Lift and position the arm. They carry the load, so they need higher torque. \\
+Gripper & SG90 & $180^\circ$ & Opens and closes the gripper. It is small and light, which reduces the load on the arm. \\
+\end{tblr}
+\end{table}
+
+The $180^\circ$ servos are position controlled: the signal sets the shaft angle. A $360^\circ$ continuous-rotation servo behaves differently, because the signal sets its speed and direction rather than its angle, and a pulse of about 1.5~ms stops it~\cite{cr}. The base angle therefore cannot be commanded directly. It must be estimated from the running time or measured with an added sensor, such as an encoder or a potentiometer.
+
+\subsubsection{Component Ratings}
+\Cref{tab:ratings} lists the values used in this design. Low-cost and copied servos vary from unit to unit, so these are planning values rather than guaranteed limits. The MG995R values are taken from MG995 data.
+
+\begin{table}[H]\centering\vtabfont
+\caption{Servo ratings (per motor, 6~V supply)}\label{tab:ratings}
+\begin{tblr}{colspec={Q[l,m]Q[c,m]Q[c,m]Q[c,m]Q[c,m]X[l,m]},hlines={vTableLine},vlines={vTableLine},
+  column{1}={bg=vTableSide,fg=white,font=\bfseries},row{1}={bg=vTableHead,fg=white,font=\bfseries}}
+Servo & {Voltage\\(V)} & {No-load\\current (A)} & {Nominal\\current (A)} & {Stall\\current (A)} & Other \\
+{MG995R\\\hypersetup{citecolor=white}\cite{mgdata,mgforum,mgsheet}} & 4.8 to 7.2 & 0.2 & \RunBig & \StallBig & {Idle: \IdleBig~A\\Stall torque: 11~kgf$\cdot$cm\\Speed: 0.16~s/$60^\circ$} \\
+{SG90\\\hypersetup{citecolor=white}\cite{sgdata,sgproto}} & 4.8 to 6.0 & 0.22 & \RunSmall & \StallSmall & {Idle: \IdleSmall~A\\Stall torque: 1.7~kgf$\cdot$cm\\Speed: 0.12~s/$60^\circ$} \\
+\end{tblr}
+\end{table}
+
+The PCA9685 chip only sends signals. Each output can sink up to 25~mA or source up to 10~mA, with a total of 400~mA for the chip~\cite{nxp}. Motor current does not pass through the chip: it comes from a separate supply connected to the V+ terminal of the board~\cite{ada}.
+
+\subsubsection{Current Calculations}
+The total current is the sum of the currents of all the motors:
+\begin{equation}
+I_{\mathrm{total}} = N_{MG} \times I_{MG} + N_{SG} \times I_{SG}
+\end{equation}
+where $N_{MG} = \NumBig$ and $N_{SG} = \NumSmall$.
+
+\textbf{Idle} (all motors holding with no load):
+\[ I_{\mathrm{idle}} = \NumBig \times \IdleBig + \NumSmall \times \IdleSmall = \IdleTotal~\mathrm{A} \]
+\textbf{Running} (all motors moving together):
+\[ I_{\mathrm{run}} = \NumBig \times \RunBig + \NumSmall \times \RunSmall = \RunTotal~\mathrm{A} \]
+\textbf{Stall} (worst case, all motors blocked at once):
+\[ I_{\mathrm{stall}} = \NumBig \times \StallBig + \NumSmall \times \StallSmall = \StallTotal~\mathrm{A} \]
+
+\subsubsection{Power Supply Selection}
+Adding a 20\% safety margin to the stall current gives
+\[ I_{\mathrm{supply}} \geq \Margin \times \StallTotal = \SupplyMin~\mathrm{A} \]
+With the servos supplied at \Volt~V, the required power is
+\[ P = V \times I = \Volt \times \SupplyMin = \PowerMin~\mathrm{W} \]
+A \textbf{6~V, 10~A} supply is therefore selected. Its ground must be connected to the controller ground. Some sources report a stall current of up to 2.5~A for this type of servo~\cite{mgforum}, so the actual current should be measured on the finished arm.
