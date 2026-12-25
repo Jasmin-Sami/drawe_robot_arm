@@ -87,6 +87,7 @@ htmlcov/
 .venv/
 venv/
 env/
+ros2/tests/
 
 # ==========================================
 # Vision / ML Models & Local Data
