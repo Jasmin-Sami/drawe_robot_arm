@@ -1,12 +1,15 @@
 %% Full-page cover. Positions are measured from the top-left corner of the page.
 %% To swap the render, replace figures/robot_cutout.png (transparent background).
+%% Drawn straight onto the page background, so it is correct on the first compile.
 \begin{titlepage}
-\begin{tikzpicture}[remember picture,overlay,shift={(current page.north west)}]
+\AddToHookNext{shipout/background}{\put(0,-\paperheight){%
+\begin{tikzpicture}
+  \useasboundingbox (0,0) rectangle (\paperwidth,-\paperheight);
   \node[anchor=north west,inner sep=0pt] at (0,0)
     {\includegraphics[width=\paperwidth,height=\paperheight]{figures/cover_bg.jpg}};
   % robot
   \node[anchor=north,inner sep=0pt] at (0.5\paperwidth,-0.35in)
-    {\includegraphics[height=8.1in]{figures/robot_cutout.png}};
+    {\includegraphics[height=7.95in]{figures/robot_cutout.png}};
   % title block
   \node[anchor=base west,inner sep=0pt,text=white] at (0.65in,-9.1in)
     {\fontsize{64}{70}\selectfont\bfseries\robotname};
@@ -19,9 +22,10 @@
   \node[anchor=north west,inner sep=0pt,text=white] at (0.65in,-10.13in)
     {\footnotesize\renewcommand{\arraystretch}{1.15}%
      \begin{tabular}{@{}p{2.4in}p{2.4in}p{2.1in}@{}}
-       Member 1 \quad 0000000 & Member 2 \quad 0000000 & Member 3 \quad 0000000 \\
-       Member 4 \quad 0000000 & Member 5 \quad 0000000 & Member 6 \quad 0000000
+       Karma Ahmed \quad 9961 & Jasmin Sami \quad 10148 & Mohamed Hesham \quad 10258 \\
+       Mohamed Ehab \quad 10505 & Omar Nemr \quad 11232 & Abdelrahman Samy \quad 10200
      \end{tabular}};
-\end{tikzpicture}
+\end{tikzpicture}}}
+\null
 \end{titlepage}
 \setcounter{page}{2}

@@ -7,7 +7,7 @@
 [![CAD - SOLIDWORKS](https://img.shields.io/badge/CAD-SOLIDWORKS-crimson.svg)](https://www.solidworks.com/)
 
 
-A complete end-to-end repository for a **5-Degree-of-Freedom Robotic Arm**. This project covers mechanical design in SOLIDWORKS, dynamic modeling in MATLAB/Simscape, simulation in Gazebo Harmonic, and kinematics/motion planning using ROS 2 Jazzy and MoveIt 2.
+A complete end-to-end repository for a **4-Degree-of-Freedom Robotic Arm**. This project covers mechanical design in SOLIDWORKS, dynamic modeling in MATLAB/Simscape, simulation in Gazebo Harmonic, and kinematics/motion planning using ROS 2 Jazzy and MoveIt 2.
 
 ---
 

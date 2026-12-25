@@ -1,26 +1,21 @@
+
 \section{Timeline}
-\Cref{fig:gantt} shows the planned schedule.
-\begin{figure}[H]\centering
-\begin{ganttchart}[hgrid,vgrid,x unit=0.95cm,y unit chart=0.45cm,y unit title=0.5cm,
-  bar label font=\scriptsize,group label font=\scriptsize\bfseries,
-  milestone label font=\scriptsize\itshape,
+The project ran over a 15-week term, with a pause in weeks 7 and 8 for midterms (\cref{fig:gantt}). Work began with CAD design and manufacturing, which were finalized immediately after the midterms. ROS and MATLAB development followed and continued for the rest of the term.
+
+\begin{figure}[H]\centering\vspace{5mm}
+\begin{ganttchart}[hgrid,vgrid,x unit=0.82cm,y unit chart=0.55cm,y unit title=0.5cm,
+  bar label font=\scriptsize,milestone label font=\scriptsize\itshape,
   title/.style={fill=vSlate,draw=vSlate},title label font=\color{white}\bfseries\scriptsize,
-  bar/.style={fill=vSlate,draw=none},group/.style={fill=vInk,draw=none},
-  milestone/.append style={fill=vCrimson,draw=none},bar height=0.6,group height=0.25,milestone height=0.7,
-  link/.style={->,draw=vCrimson,thick}]{1}{12}
-  \gantttitle{Week}{12}\\
-  \gantttitlelist{1,...,12}{1}\\
-  \ganttgroup{Design}{1}{5}\\
-  \ganttbar{Requirements and concept}{1}{2}\\
-  \ganttbar{CAD and torque sizing}{2}{5}\\
-  \ganttmilestone{Design freeze}{5}\\
-  \ganttgroup{Build and system}{5}{11}\\
-  \ganttbar{Manufacturing and assembly}{6}{8}\\
-  \ganttbar{MATLAB kinematics}{5}{8}\\
-  \ganttbar{ROS integration}{8}{10}\\
-  \ganttbar{Testing}{10}{11}\\
-  \ganttbar{Bonus feature}{10}{11}\\
-  \ganttmilestone{Final submission}{12}
+  bar/.style={fill=vSlate,draw=none},bar height=0.6,
+  milestone/.append style={fill=vCrimson,draw=none},milestone height=0.7]{1}{15}
+  \gantttitle{Week}{15}\\
+  \gantttitlelist{1,...,15}{1}\\
+  \ganttbar{CAD design}{1}{4} \ganttbar{}{9}{9}\\
+  \ganttbar{Manufacturing and assembly}{3}{6} \ganttbar{}{9}{9}\\
+  \ganttmilestone{Design finalized}{9}\\
+  \ganttbar{MATLAB}{4}{6} \ganttbar{}{9}{15}\\
+  \ganttbar{ROS}{4}{6} \ganttbar{}{9}{15}\\
+  \ganttbar[bar/.append style={fill=vCrimson!35}]{Midterm break}{7}{8}
 \end{ganttchart}
 \caption{Project Gantt chart}\label{fig:gantt}
 \end{figure}
