@@ -209,7 +209,7 @@ Contributions, issues, and feature requests are welcome!
 
 **Team (DRAW-E):**
 - **Jasmin Sami** (10148): [LinkedIn](https://www.linkedin.com/in/jasmin-sami-95907121b) | [es.jasmin.samy2024@alexu.edu.eg](mailto:es.jasmin.samy2024@alexu.edu.eg) 
-- **Karma Ahmed** (9961): <!-- email -->
+- **Karma Ahmed** (9961): [LinkedIn](https://www.linkedin.com/in/karma-negm-50a094293/) | [es.karma.ahmed2024@alexu.edu.eg](mailto:es.karma.ahmed2024@alexu.edu.eg)
 - **Mohamed Hesham** (10258): <!-- email -->
 - **Mohamed Ehab** (10505): <!-- email -->
 - **Abdelrahman Samy** (10200): [LinkedIn](https://www.linkedin.com/in/abdelrahman-samy-313a55379) | [faikabdelrahman61@gmail.com](mailto:faikabdelrahman61@gmail.com)
