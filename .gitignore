@@ -108,3 +108,6 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 .offline-markdown-preview
+ros2/src/arm_vision/references/*.jpeg
+ros2/src/arm_vision/references/*.jpg
+ros2/src/arm_vision/references/*.png
